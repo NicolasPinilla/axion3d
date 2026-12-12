@@ -1,0 +1,33 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Game assets (property of SCS Software, never versioned)
+*.scs
+*.pmg
+*.pmd
+*.pmc
+*.pma
+*.dds
+*.tobj
+*.ets2pack
+*.ets2pack.gz
+packs/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Editor and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local tool state
+.vercel/
+playwright-report/
+test-results/
