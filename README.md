@@ -8,7 +8,7 @@ Eliges la carpeta de tu juego, seleccionas tu camión, cargas tu imagen y la ves
 
 ## Estado
 
-En construcción. Fase 0 (repo y herramientas) completada; la lectura del juego es la siguiente. Alcance y fases en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+En construcción. Hecho: repo y herramientas (Fase 0), lector del juego (Fase 1) y catálogo automático de camiones (Fase 2). Sigue el modelo 3D y la escena. Alcance y capas en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Qué hará
 
@@ -41,6 +41,7 @@ Las pruebas que necesitan archivos reales del juego se activan al definir la var
 
 - [Arquitectura](docs/ARQUITECTURA.md)
 - [Lectura local del juego](docs/LECTURA_LOCAL.md)
+- [Catálogo de camiones](docs/CATALOGO.md)
 - [Formatos de ETS2](docs/FORMATOS_ETS2.md)
 - [Aspectos legales](docs/LEGAL.md)
 
