@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mountOrder } from './mount-order.js';
+import { isBaseArchive, mountOrder } from './mount-order.js';
 
 describe('mountOrder', () => {
   it('puts base archives first and DLCs after, alphabetically, lowest priority first', () => {
@@ -27,5 +27,13 @@ describe('mountOrder', () => {
     const input = ['dlc_b.scs', 'base.scs'];
     mountOrder(input);
     expect(input).toEqual(['dlc_b.scs', 'base.scs']);
+  });
+});
+
+describe('isBaseArchive', () => {
+  it('tells base game archives from DLCs', () => {
+    expect(isBaseArchive('def.scs')).toBe(true);
+    expect(isBaseArchive('base_vehicle.scs')).toBe(true);
+    expect(isBaseArchive('dlc_volvo_fh_2024.scs')).toBe(false);
   });
 });
