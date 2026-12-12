@@ -1,0 +1,53 @@
+# AXION3D
+
+Visor 3D de **Euro Truck Simulator 2** (y más adelante **American Truck Simulator**) para probar skins sin abrir el juego.
+
+Eliges la carpeta de tu juego, seleccionas tu camión, cargas tu imagen y la ves en 3D sobre el modelo real. Todo ocurre en tu navegador: **ningún archivo del juego sale de tu equipo** y este repositorio no contiene ningún asset de SCS Software.
+
+> Proyecto de la comunidad, no afiliado a SCS Software. Los modelos y texturas del juego no se incluyen: se leen localmente desde tu propia copia del juego.
+
+## Estado
+
+En construcción. Fase 0 (repo y herramientas) completada; la lectura del juego es la siguiente. Alcance y fases en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+
+## Qué hará
+
+- Descubrir automáticamente los camiones oficiales (base y DLC) que tengas instalados.
+- Elegir camión, cabina, chasis y accesorios, cada accesorio con su propia textura.
+- Cargar imágenes PNG, JPG o WebP por archivo o arrastrando, con cuadrícula UV A1–H8 y lectura del píxel donde haces clic.
+- Guardar tus skins en una biblioteca personal local (no se sube nada).
+- Descargar plantillas UV planas por slot (PNG) o todas en un ZIP.
+
+## Navegadores
+
+Chrome, Edge y Brave leen la carpeta del juego directamente. Firefox y Safari usan un respaldo con selector de carpeta.
+
+## Desarrollo
+
+Requiere Node 22 o superior.
+
+```bash
+npm install
+npm run dev          # servidor de desarrollo
+npm test             # pruebas
+npm run lint         # ESLint
+npm run typecheck    # tipos JSDoc con tsc
+npm run build        # genera dist/
+```
+
+Las pruebas que necesitan archivos reales del juego se activan al definir la variable de entorno `AXION3D_GAME_DIR` con la carpeta de instalación del juego; sin ella se omiten.
+
+## Documentación
+
+- [Arquitectura](docs/ARQUITECTURA.md)
+- [Lectura local del juego](docs/LECTURA_LOCAL.md)
+- [Formatos de ETS2](docs/FORMATOS_ETS2.md)
+- [Aspectos legales](docs/LEGAL.md)
+
+## Contribuir
+
+Lee [CONTRIBUTING.md](CONTRIBUTING.md). Nunca subas archivos del juego a issues ni a pull requests.
+
+## Licencia
+
+[MIT](LICENSE) para el código de este repositorio. No cubre los assets de SCS Software.
