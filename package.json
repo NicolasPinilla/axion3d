@@ -1,0 +1,46 @@
+{
+  "name": "axion3d",
+  "version": "0.0.0",
+  "description": "Visor 3D local de skins para Euro Truck Simulator 2. No afiliado a SCS Software.",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NicolasPinilla/axion3d.git"
+  },
+  "author": "Nicolas Pinilla",
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/NicolasPinilla/axion3d/issues"
+  },
+  "homepage": "https://github.com/NicolasPinilla/axion3d#readme",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
+}

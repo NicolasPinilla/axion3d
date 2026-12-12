@@ -1,0 +1,21 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #0d0f12;
+  color: #e8eaed;
+}
+
+.landing {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
+}
+
+.legal {
+  color: #9aa0a6;
+  font-size: 0.875rem;
+}
