@@ -634,3 +634,150 @@ select {
 .tpl-options .field {
   margin: 0;
 }
+
+/* ---- part picker (wardrobe-style grid) ---- */
+.select-like {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  min-width: 0;
+}
+
+.select-like span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-like:hover {
+  border-color: var(--accent);
+}
+
+.select-like:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.picker {
+  position: absolute;
+  top: 60px;
+  right: 12px;
+  bottom: 12px;
+  width: min(440px, 56%);
+  overflow-y: auto;
+  background: rgba(22, 27, 34, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  backdrop-filter: blur(6px);
+  z-index: 3;
+}
+
+.picker-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 15px;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+
+.tile {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px;
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    transform 0.1s;
+}
+
+.tile:hover {
+  border-color: #3f5a6b;
+}
+
+.tile:active {
+  transform: scale(0.98);
+}
+
+.tile.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tile-pic {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  background: #0b0f14;
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.tile-pic canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tile-none {
+  font-size: 28px;
+  color: var(--muted);
+}
+
+.tile-warn {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  color: #f5c542;
+  font-size: 14px;
+}
+
+.tile-name {
+  font-size: 12px;
+  text-align: center;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.spinner.small {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+@media (max-width: 860px) {
+  .picker {
+    width: auto;
+    left: 12px;
+  }
+}

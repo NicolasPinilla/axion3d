@@ -24,25 +24,19 @@ import { T } from './strings.js';
  * @property {(slot: string) => HTMLCanvasElement | null} thumb picture of the mounted part
  * @property {Notice | null} notice
  * @property {(id: string) => void} onTab
- * @property {(slot: string, file: string) => void} onChoose "" leaves the mount point empty
+ * @property {(slot: string) => void} onOpen opens the picker of a mount point
  * @property {(slot: string) => void} onFocus
  * @property {() => void} onUndo
  * @property {() => void} onDismiss
  */
 
 /** Game name, or the file id spelled out when the game has no translation. @param {Accessory} a */
-function niceName(a) {
+export function niceName(a) {
   return a.name === a.id ? a.id.replace(/_/g, ' ') : a.name;
 }
 
-/** @param {Accessory} a @param {Accessory[]} all */
-function optionName(a, all) {
-  const name = niceName(a);
-  return all.filter((o) => niceName(o) === name).length > 1 ? `${name} (${a.id})` : name;
-}
-
 /** @param {SideEffect} e */
-function describe(e) {
+export function describeEffect(e) {
   const what = slotLabel(e.slot);
   const text =
     e.kind === 'added'
@@ -71,7 +65,7 @@ export function renderAccessories(root, view) {
         h(
           'ul',
           {},
-          effects.map((e) => h('li', {}, describe(e))),
+          effects.map((e) => h('li', {}, describeEffect(e))),
         ),
         h(
           'div',
@@ -105,7 +99,6 @@ export function renderAccessories(root, view) {
 
   const tab = view.tabs.find((t) => t.category.id === view.active) ?? view.tabs[0];
   if (!tab) return;
-  let anyWarning = false;
   const ordered = [...tab.slots].sort(
     (a, b) => Number(!!view.rows.get(b)?.chosen) - Number(!!view.rows.get(a)?.chosen),
   );
@@ -113,24 +106,16 @@ export function renderAccessories(root, view) {
     const row = view.rows.get(slot);
     if (!row) return null;
     const thumb = row.chosen ? view.thumb(slot) : null;
-    const select = h(
-      'select',
+    const open = h(
+      'button',
       {
+        class: 'select-like',
         'data-accessory': slot,
-        'aria-label': slotLabel(slot),
-        onChange: (/** @type {Event} */ e) =>
-          view.onChoose(slot, /** @type {HTMLSelectElement} */ (e.target).value),
+        'aria-label': `${slotLabel(slot)}: ${T.change}`,
+        onClick: () => view.onOpen(slot),
       },
-      h('option', { value: '' }, T.none),
-      row.options.map((a) => {
-        const warn = (row.effects.get(a.file)?.length ?? 0) > 0;
-        anyWarning ||= warn;
-        return h(
-          'option',
-          { value: a.file, selected: a.file === row.chosen?.file },
-          `${optionName(a, row.options)}${warn ? '  ⚠' : ''}`,
-        );
-      }),
+      h('span', {}, row.chosen ? niceName(row.chosen) : T.none),
+      h('span', { 'aria-hidden': 'true' }, '▸'),
     );
     return h(
       'article',
@@ -150,11 +135,10 @@ export function renderAccessories(root, view) {
         'div',
         { class: 'acc-body' },
         h('strong', {}, slotLabel(slot)),
-        select,
+        open,
         h('span', { class: 'hint' }, row.chosen ? row.chosen.id : T.emptySlot),
       ),
     );
   });
   root.append(h('div', { class: 'acc-list' }, cards));
-  if (anyWarning) root.append(h('p', { class: 'hint' }, T.effectsHint));
 }
