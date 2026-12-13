@@ -137,4 +137,17 @@ describe('assembleTruck', () => {
     });
     expect(model.missing).toEqual(['nohost']);
   });
+
+  it('can build just one mount point, still placed where it sits on the truck', async () => {
+    const { vfs, locale, config } = await setup();
+    const accessories = [...config.accessoryByFile.values()].filter((a) => a.slot !== 'nohost');
+    const model = await assembleTruck(vfs, locale, config, {
+      cabinId: 'c1',
+      chassisId: 'h1',
+      accessories,
+      only: 'mirror',
+    });
+    expect([...new Set(model.pieces.map((p) => p.group))]).toEqual(['mirror']);
+    expect([...model.pieces[0].positions.slice(0, 3)]).toEqual([10, 0, 0]);
+  });
 });

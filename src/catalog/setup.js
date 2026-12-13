@@ -102,3 +102,70 @@ export function defaultSetup(config, cabinId, chassisId) {
   [config.defaults, chassis.defaults, cabin.defaults].forEach((files) => files.forEach(mount));
   return setup;
 }
+
+/**
+ * @typedef {object} SideEffect
+ * @property {string} slot mount point that changed because of the user's choice
+ * @property {'added' | 'replaced' | 'removed'} kind
+ * @property {Accessory | undefined} from what was mounted before
+ * @property {Accessory | undefined} to what is mounted now
+ */
+
+/**
+ * Change one mount point and work out everything else that follows from it: the accessory's
+ * `overrides` replace others, its `defaults` fill empty mount points, and anything that no
+ * longer fits the new combination (`suitable_for`) is removed.
+ * @param {TruckConfig} config
+ * @param {string} cabinId
+ * @param {string} chassisId
+ * @param {Map<string, Accessory>} selection
+ * @param {string} slot mount point the user changed
+ * @param {Accessory | null} accessory the new choice, or null to leave the mount point empty
+ * @returns {{ selection: Map<string, Accessory>, effects: SideEffect[] }}
+ */
+export function applyChoice(config, cabinId, chassisId, selection, slot, accessory) {
+  const cabin = cabinOf(config, cabinId);
+  const chassis = chassisOf(config, chassisId);
+  const next = new Map(selection);
+  if (accessory) next.set(slot, accessory);
+  else next.delete(slot);
+
+  const visited = new Set();
+  /** @param {string} file @param {boolean} replace */
+  const mount = (file, replace) => {
+    const a = config.accessoryByFile.get(file);
+    if (!a || visited.has(file)) return;
+    visited.add(file);
+    if (!replace && next.has(a.slot)) return;
+    next.set(a.slot, a);
+    a.overrides.forEach((f) => mount(f, true));
+    a.defaults.forEach((f) => mount(f, false));
+  };
+  if (accessory) {
+    visited.add(accessory.file);
+    accessory.overrides.forEach((f) => mount(f, true));
+    accessory.defaults.forEach((f) => mount(f, false));
+  }
+
+  for (let changed = true; changed;) {
+    changed = false;
+    const units = new Set([cabin.unit, chassis.unit, ...[...next.values()].map((a) => a.unit)]);
+    for (const [s, a] of next) {
+      if (!isSuitable(a, units)) {
+        next.delete(s);
+        changed = true;
+      }
+    }
+  }
+
+  /** @type {SideEffect[]} */
+  const effects = [];
+  for (const s of new Set([...selection.keys(), ...next.keys()])) {
+    if (s === slot) continue;
+    const from = selection.get(s);
+    const to = next.get(s);
+    if (from?.file === to?.file) continue;
+    effects.push({ slot: s, kind: !from ? 'added' : !to ? 'removed' : 'replaced', from, to });
+  }
+  return { selection: next, effects };
+}
