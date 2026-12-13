@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { buildPmg, encodeToken } from '../test-utils/build-pmg.js';
-import { decodeToken, parsePmg, pieceGeometry } from './pmg.js';
+import {
+  decodeToken,
+  parsePmg,
+  pieceGeometry,
+  visibleLocators,
+  visibleParts,
+  visiblePieces,
+} from './pmg.js';
 
 describe('tokens', () => {
   it('round-trips names through the base-38 encoding', () => {
@@ -66,6 +73,21 @@ describe('parsePmg', () => {
     expect(g.uvSets).toHaveLength(2);
     expect([...g.uvSets[1]]).toEqual([0.25, 0.25, 0.5, 0.25, 0.25, 0.5]);
     expect([...g.indices]).toEqual([0, 1, 2]);
+  });
+
+  it('keeps the parts that are not the UK variant, with their pieces and locators', () => {
+    const pmg = parsePmg(bytes);
+    expect(visibleParts(pmg).map((p) => p.name)).toEqual(['body']);
+    expect(visiblePieces(pmg)).toHaveLength(1);
+    expect(visibleLocators(pmg).map((l) => l.name)).toEqual(['mirror', 's_deflector']);
+    const uk = {
+      ...pmg,
+      parts: [
+        { ...pmg.parts[0], name: 'interior_uk' },
+        { ...pmg.parts[0], name: 'uk' },
+      ],
+    };
+    expect(visibleParts(uk)).toEqual([]);
   });
 
   it('rejects data that is not a PMG v0x15', () => {

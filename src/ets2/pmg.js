@@ -22,6 +22,8 @@ export function decodeToken(value) {
  * @property {string} name
  * @property {number} pieceCount
  * @property {number} pieceIndex
+ * @property {number} locatorCount
+ * @property {number} locatorIndex
  *
  * @typedef {object} PmgLocator
  * @property {string} name
@@ -65,6 +67,8 @@ export function parsePmg(bytes) {
       name: decodeToken(dv.getBigUint64(b, true)),
       pieceCount: dv.getInt32(b + 8, true),
       pieceIndex: dv.getInt32(b + 12, true),
+      locatorCount: dv.getInt32(b + 16, true),
+      locatorIndex: dv.getInt32(b + 20, true),
     });
   }
 
@@ -106,6 +110,39 @@ export function parsePmg(bytes) {
     });
   }
   return { parts, locators, pieces, bytes };
+}
+
+/**
+ * Parts to draw. Models ship duplicate parts for the UK (right-hand drive) variant, named `uk` or
+ * ending in `_uk`; the default view uses the other ones.
+ * @param {Pmg} pmg
+ * @returns {PmgPart[]}
+ */
+export function visibleParts(pmg) {
+  return pmg.parts.filter((p) => p.name !== 'uk' && !p.name.endsWith('_uk'));
+}
+
+/**
+ * Pieces of the visible parts.
+ * @param {Pmg} pmg
+ * @returns {PmgPiece[]}
+ */
+export function visiblePieces(pmg) {
+  return visibleParts(pmg).flatMap((part) =>
+    pmg.pieces.slice(part.pieceIndex, part.pieceIndex + part.pieceCount),
+  );
+}
+
+/**
+ * Locators of the visible parts, in file order. A name can appear more than once (left/right
+ * mirrors); lookups by name take the first one.
+ * @param {Pmg} pmg
+ * @returns {PmgLocator[]}
+ */
+export function visibleLocators(pmg) {
+  return visibleParts(pmg).flatMap((part) =>
+    pmg.locators.slice(part.locatorIndex, part.locatorIndex + part.locatorCount),
+  );
 }
 
 /**
