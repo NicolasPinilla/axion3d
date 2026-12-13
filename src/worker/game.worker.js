@@ -19,6 +19,8 @@ serve(
     config: (truckId) => need().config(truckId),
     /** @param {string} truckId @param {{ cabinId: string, chassisId: string, accessoryFiles: string[] }} selection */
     build: (truckId, selection) => need().build(truckId, selection),
+    /** @param {string} truckId @param {{ cabinId: string, chassisId: string, file: string }} selection */
+    preview: (truckId, selection) => need().preview(truckId, selection),
   },
   /** @type {any} */ (self),
 );

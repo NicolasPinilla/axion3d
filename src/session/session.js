@@ -91,4 +91,22 @@ export class GameSession {
     const accessories = accessoryFiles.flatMap((f) => config.accessoryByFile.get(f) ?? []);
     return assembleTruck(this.vfs, this.locale, config, { cabinId, chassisId, accessories });
   }
+
+  /**
+   * Just one accessory, placed as it sits on the given cabin and chassis. Used for the previews
+   * of the alternatives of a mount point.
+   * @param {string} truckId
+   * @param {{ cabinId: string, chassisId: string, file: string }} selection
+   */
+  async preview(truckId, { cabinId, chassisId, file }) {
+    const config = await this.config(truckId);
+    const accessory = config.accessoryByFile.get(file);
+    if (!accessory) throw new Error(`Accesorio desconocido: ${file}`);
+    return assembleTruck(this.vfs, this.locale, config, {
+      cabinId,
+      chassisId,
+      accessories: [accessory],
+      only: accessory.slot,
+    });
+  }
 }

@@ -72,10 +72,16 @@ function rotate(src, host) {
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {import('../catalog/locale.js').Locale} locale
  * @param {import('../catalog/truck-config.js').TruckConfig} config
- * @param {{ cabinId: string, chassisId: string, accessories: import('../catalog/truck-config.js').Accessory[] }} selection
+ * @param {{ cabinId: string, chassisId: string, accessories: import('../catalog/truck-config.js').Accessory[], only?: string }} selection
+ *   `only` keeps just the pieces of one mount point (used for previews of single accessories)
  * @returns {Promise<TruckModel>}
  */
-export async function assembleTruck(vfs, locale, config, { cabinId, chassisId, accessories }) {
+export async function assembleTruck(
+  vfs,
+  locale,
+  config,
+  { cabinId, chassisId, accessories, only },
+) {
   const cabin = config.cabins.find((c) => c.id === cabinId);
   const chassis = config.chassis.find((c) => c.id === chassisId);
   if (!cabin) throw new Error(`Cabina desconocida: ${cabinId}`);
@@ -115,6 +121,7 @@ export async function assembleTruck(vfs, locale, config, { cabinId, chassisId, a
    * @param {number[] | null} host
    */
   async function addModel(model, group, label, host) {
+    if (only && group !== only) return;
     groups.push({ id: group, label });
     for (const piece of visiblePieces(model.pmg)) {
       if (piece.vertexCount === 0) continue;
