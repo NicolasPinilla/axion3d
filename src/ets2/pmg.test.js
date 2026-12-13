@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { buildPmg, encodeToken } from '../test-utils/build-pmg.js';
+import { decodeToken, parsePmg, pieceGeometry } from './pmg.js';
+
+describe('tokens', () => {
+  it('round-trips names through the base-38 encoding', () => {
+    for (const name of ['mirror', 's_deflector', 'f_intake_cab', 'a1']) {
+      expect(decodeToken(encodeToken(name))).toBe(name);
+    }
+    expect(decodeToken(0n)).toBe('');
+  });
+});
+
+describe('parsePmg', () => {
+  const bytes = buildPmg({
+    positions: [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+    ],
+    normals: [
+      [0, 0, 1],
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    uvSets: [
+      [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+      ],
+      [
+        [0.25, 0.25],
+        [0.5, 0.25],
+        [0.25, 0.5],
+      ],
+    ],
+    indices: [0, 1, 2],
+    locators: [
+      { name: 'mirror', pos: [0, 2.5, -2.6] },
+      { name: 's_deflector', pos: [0, 2.57, -0.45], quat: [0, 0, 1, 0] },
+    ],
+    material: 3,
+  });
+
+  it('reads parts, pieces and locators', () => {
+    const pmg = parsePmg(bytes);
+    expect(pmg.parts.map((p) => p.name)).toEqual(['body']);
+    expect(pmg.pieces).toHaveLength(1);
+    expect(pmg.pieces[0]).toMatchObject({
+      vertexCount: 3,
+      indexCount: 3,
+      uvSetCount: 2,
+      material: 3,
+    });
+    expect(pmg.locators.map((l) => l.name)).toEqual(['mirror', 's_deflector']);
+    expect(pmg.locators[0].position).toEqual([0, 2.5, -2.6].map(Math.fround));
+    expect(pmg.locators[1].rotation).toEqual([0, 0, 1, 0]);
+  });
+
+  it('reads vertex attributes and triangles of a piece', () => {
+    const pmg = parsePmg(bytes);
+    const g = pieceGeometry(pmg, pmg.pieces[0]);
+    expect([...g.positions]).toEqual([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    expect([...(g.normals ?? [])]).toEqual([0, 0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(g.uvSets).toHaveLength(2);
+    expect([...g.uvSets[1]]).toEqual([0.25, 0.25, 0.5, 0.25, 0.25, 0.5]);
+    expect([...g.indices]).toEqual([0, 1, 2]);
+  });
+
+  it('rejects data that is not a PMG v0x15', () => {
+    expect(() => parsePmg(new Uint8Array(200))).toThrow(/PMG/);
+    const wrong = bytes.slice();
+    wrong[0] = 0x14;
+    expect(() => parsePmg(wrong)).toThrow(/versi/i);
+  });
+});
