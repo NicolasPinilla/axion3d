@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { cellOf, pixelOf } from './uvmath.js';
 import { makeExamplePaint } from './examplepaint.js';
+import { framePose, partBox } from './framing.js';
 import { drawUvTemplate } from './uvtemplate.js';
 
 const TARGET = new THREE.Vector3(0, 2, -1.2);
@@ -34,13 +35,17 @@ export class Viewer {
     this.host = host;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.7;
+    const sun = new THREE.DirectionalLight(0xffffff, 1.1);
+    sun.position.set(-6, 10, -8);
+    this.scene.add(sun);
     this.scene.add(new THREE.GridHelper(30, 30, 0x444a52, 0x2a2e34));
     this.setBackground('dark');
 
@@ -57,6 +62,7 @@ export class Viewer {
     /** @type {Map<string, { material: THREE.MeshStandardMaterial, example: THREE.CanvasTexture, uv: THREE.CanvasTexture | null, custom: THREE.Texture | null, width: number, height: number, flipV: boolean }>} */
     this.slots = new Map();
     this.wireframe = false;
+    this.inset = 0;
     /** @type {'paint' | 'uv'} */
     this.mode = 'paint';
     /** @type {import('../ets2/assemble.js').TruckModel | null} */
@@ -91,8 +97,19 @@ export class Viewer {
     const h = Math.max(1, this.host.clientHeight);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
+    if (this.inset > 0) this.camera.setViewOffset(w, h, this.inset / 2, 0, w, h);
+    else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     this.requestRender();
+  }
+
+  /**
+   * Keep the truck out from under a panel on the right: shifts the picture left by half of it.
+   * @param {number} px width of the panel in pixels, 0 for none
+   */
+  setRightInset(px) {
+    this.inset = px;
+    this.resize();
   }
 
   /** @param {'dark' | 'light'} mode */
@@ -145,8 +162,8 @@ export class Viewer {
       this.prepare(example);
       const material = new THREE.MeshStandardMaterial({
         map: example,
-        roughness: 0.35,
-        metalness: 0.15,
+        roughness: 0.55,
+        metalness: 0.05,
         side: THREE.DoubleSide,
         wireframe: this.wireframe,
       });
@@ -299,39 +316,11 @@ export class Viewer {
     this.requestRender();
   }
 
-  /**
-   * Box around a part. Parts that come in left/right pairs (mirrors, deflectors…) are measured on
-   * the left side only, so a close-up shows one of them instead of the whole width of the truck.
-   * @param {string} groupId
-   */
-  partBox(groupId) {
-    const group = this.groups.get(groupId);
-    if (!group) return null;
-    const all = new THREE.Box3().setFromObject(group);
-    if (all.isEmpty()) return null;
-    if (!(all.min.x < -0.3 && all.max.x > 0.3)) return all;
-    const left = new THREE.Box3();
-    for (const mesh of group.children) {
-      const b = new THREE.Box3().setFromObject(mesh);
-      if (!b.isEmpty() && b.getCenter(new THREE.Vector3()).x < 0) left.union(b);
-    }
-    return left.isEmpty() ? all : left;
-  }
-
   /** Camera pose that frames a group of the model. @param {string} groupId */
   frame(groupId) {
-    const box = this.partBox(groupId);
-    if (!box) return null;
-    const center = box.getCenter(new THREE.Vector3());
-    const radius = Math.max(0.45, box.getSize(new THREE.Vector3()).length() / 2);
-    const side = center.x >= 0 ? 1 : -1;
-    const dir = new THREE.Vector3(
-      Math.abs(center.x) < 0.25 ? -0.55 : side * 0.75,
-      0.32,
-      center.z < TARGET.z ? -0.8 : 0.8,
-    ).normalize();
-    const dist = (radius / Math.sin((this.camera.fov * Math.PI) / 360)) * 1.9;
-    return { target: center, position: center.clone().addScaledVector(dir, dist) };
+    const group = this.groups.get(groupId);
+    const box = group ? partBox(group) : null;
+    return box ? framePose(box, this.camera.fov, TARGET.z) : null;
   }
 
   /**
@@ -371,7 +360,8 @@ export class Viewer {
       this.highlight.dispose();
       this.highlight = null;
     }
-    const box = groupId ? this.partBox(groupId) : null;
+    const group = groupId ? this.groups.get(groupId) : undefined;
+    const box = group ? partBox(group) : null;
     if (box) {
       this.highlight = new THREE.Box3Helper(box, new THREE.Color(0x5cc8d8));
       this.scene.add(this.highlight);
@@ -396,6 +386,7 @@ export class Viewer {
     };
     const helper = this.highlight;
     if (helper) helper.visible = false;
+    this.camera.clearViewOffset();
     this.camera.position.copy(pose.position);
     this.camera.aspect = width / height;
     this.camera.lookAt(pose.target);
@@ -425,7 +416,7 @@ export class Viewer {
     this.camera.position.copy(keep.position);
     this.camera.aspect = keep.aspect;
     this.camera.lookAt(keep.target);
-    this.camera.updateProjectionMatrix();
+    this.resize();
     this.requestRender();
     return out;
   }

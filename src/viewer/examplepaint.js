@@ -9,17 +9,17 @@ export function makeExamplePaint(size = 2048) {
   canvas.width = canvas.height = size;
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   const grad = ctx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, '#1d2733');
-  grad.addColorStop(1, '#0f151d');
+  grad.addColorStop(0, '#16202b');
+  grad.addColorStop(1, '#0a0f15');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
   ctx.save();
   ctx.rotate(-Math.PI / 5);
   const stripes = [
-    ['#cbd5e1', 0.045],
-    ['#5cc8d8', 0.02],
-    ['#8a99ad', 0.03],
+    ['#2fb4c9', 0.05],
+    ['#e8edf3', 0.012],
+    ['#c2410c', 0.03],
   ];
   let offset = -size * 0.2;
   for (let i = 0; i < 14; i++) {
@@ -32,7 +32,7 @@ export function makeExamplePaint(size = 2048) {
   ctx.restore();
 
   ctx.globalAlpha = 1;
-  ctx.fillStyle = 'rgba(248,250,252,0.92)';
+  ctx.fillStyle = 'rgba(248,250,252,0.95)';
   ctx.font = `700 ${size / 12}px system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
