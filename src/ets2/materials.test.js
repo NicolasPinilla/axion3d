@@ -1,25 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { buildPmd } from '../test-utils/build-pmd.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
-
-/** @param {string[]} names */
-function buildPmd(names) {
-  const enc = new TextEncoder();
-  const header = 64;
-  const table = names.length * 4;
-  const strings = names.map((n) => enc.encode(n + '\0'));
-  const buf = new Uint8Array(header + table + strings.reduce((s, b) => s + b.length, 0));
-  const dv = new DataView(buf.buffer);
-  dv.setUint32(0, 4, true); // version
-  dv.setUint32(4, names.length, true); // material count
-  dv.setUint32(56, header, true); // material offset
-  let at = header + table;
-  strings.forEach((s, i) => {
-    dv.setUint32(header + i * 4, at, true);
-    buf.set(s, at);
-    at += s.length;
-  });
-  return buf;
-}
 
 describe('parsePmdMaterials', () => {
   it('lists the material paths of a PMD v4', () => {
