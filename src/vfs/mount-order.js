@@ -28,3 +28,11 @@ export function mountOrder(fileNames) {
     .filter((n) => n.endsWith('.scs'))
     .sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
 }
+
+/**
+ * Whether an archive belongs to the base game (as opposed to a DLC or another add-on).
+ * @param {string} fileName
+ */
+export function isBaseArchive(fileName) {
+  return BASE_ORDER.includes(fileName.replace(/\.scs$/, ''));
+}
