@@ -6,7 +6,7 @@ import { buildScs } from './build-scs.js';
 /**
  * Test helper: a Vfs built from in-memory archives, `{ 'name.scs': { path: content } }`, in the
  * given order (lowest priority first).
- * @param {Record<string, Record<string, string>>} archives
+ * @param {Record<string, Record<string, string | Uint8Array>>} archives
  * @returns {Promise<Vfs>}
  */
 export async function fakeGame(archives) {

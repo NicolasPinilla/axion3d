@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fakeGame } from '../test-utils/fake-game.js';
 import { FILES, LOCALE } from '../test-utils/volvo-fixture.js';
 import { loadLocale } from './locale.js';
-import { cabinsFor, defaultSetup, optionsBySlot } from './setup.js';
+import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from './setup.js';
 import { loadTruckConfig } from './truck-config.js';
 
 describe('truck setup rules', () => {
@@ -67,5 +67,74 @@ describe('truck setup rules', () => {
   it('rejects an unknown cabin or chassis', () => {
     expect(() => defaultSetup(config, 'nope', '4x2')).toThrow(/nope/);
     expect(() => defaultSetup(config, 'l3h3_aero', 'nope')).toThrow(/nope/);
+  });
+});
+
+describe('applyChoice', () => {
+  /** @type {import('./truck-config.js').TruckConfig} */
+  let config;
+  beforeAll(async () => {
+    const vfs = await fakeGame({ 'dlc_volvo_fh_2024.scs': FILES, 'locale.scs': LOCALE });
+    config = await loadTruckConfig(vfs, await loadLocale(vfs), 'volvo.fh_2024');
+  });
+  /** @param {string} slot @param {string} id */
+  const pick = (slot, id) => {
+    const a = config.accessoriesBySlot.get(slot)?.find((x) => x.id === id);
+    if (!a) throw new Error(`fixture lacks ${slot}/${id}`);
+    return a;
+  };
+
+  it('reports what else changes when an accessory brings its own defaults and overrides', () => {
+    const start = defaultSetup(config, 'l3h3_aero', '4x2');
+    start.delete('f_bumper');
+    start.delete('f_intake_cab');
+    const { selection, effects } = applyChoice(
+      config,
+      'l3h3_aero',
+      '4x2',
+      start,
+      'f_bumper',
+      pick('f_bumper', 'stock_aero'),
+    );
+    expect(selection.get('f_bumper')?.id).toBe('stock_aero');
+    expect(effects.map((e) => [e.slot, e.kind, e.to?.id])).toContainEqual([
+      'f_intake_cab',
+      'added',
+      'stock_a',
+    ]);
+  });
+
+  it('removes accessories that no longer fit and reports them', () => {
+    const start = defaultSetup(config, 'l3h3_aero', '4x2');
+    expect(start.has('f_inlay_chs')).toBe(false);
+    start.set('f_intake_cab', pick('f_intake_cab', 'stock_a'));
+    start.set('f_inlay_chs', pick('f_inlay_chs', 'paint_a'));
+    const { selection, effects } = applyChoice(
+      config,
+      'l3h3_aero',
+      '4x2',
+      start,
+      'f_intake_cab',
+      null,
+    );
+    expect(selection.has('f_inlay_chs')).toBe(false);
+    expect(effects).toContainEqual(
+      expect.objectContaining({ slot: 'f_inlay_chs', kind: 'removed' }),
+    );
+  });
+
+  it('leaves the input selection untouched and reports nothing for a plain swap', () => {
+    const start = defaultSetup(config, 'l3h3_aero', '4x2');
+    const before = [...start.keys()].join();
+    const { effects } = applyChoice(
+      config,
+      'l3h3_aero',
+      '4x2',
+      start,
+      'sideskirt',
+      pick('sideskirt', 'stock_4x_a'),
+    );
+    expect([...start.keys()].join()).toBe(before);
+    expect(effects).toEqual([]);
   });
 });
