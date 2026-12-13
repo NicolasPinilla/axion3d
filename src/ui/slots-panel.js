@@ -49,44 +49,53 @@ export function renderSlots(root, slots, state, actions, options) {
       label,
     );
   root.append(
-    h('div', { class: 'tabstrip', role: 'tablist' }, [
-      modeButton('paint', T.paintMode),
-      modeButton('uv', T.uvMode),
-    ]),
-    h('p', { class: 'hint' }, `${T.slotsHelp} ${T.templatesHelp}`),
     h(
       'div',
-      { class: 'tpl-options' },
+      { class: 'tpl-card' },
+      h('div', { class: 'tabstrip seg full', role: 'tablist' }, [
+        modeButton('paint', T.paintMode),
+        modeButton('uv', T.uvMode),
+      ]),
       h(
-        'label',
-        { class: 'field compact' },
-        h('span', {}, T.templateSize),
+        'div',
+        { class: 'tpl-row' },
         h(
-          'select',
-          {
-            onChange: (/** @type {Event} */ e) =>
-              actions.setSize(Number(/** @type {HTMLSelectElement} */ (e.target).value)),
-          },
-          [2048, 4096, 8192].map((n) =>
-            h('option', { value: n, selected: n === options.size }, `${n}×${n}`),
+          'label',
+          { class: 'field compact inline' },
+          h('span', {}, T.templateSize),
+          h(
+            'select',
+            {
+              onChange: (/** @type {Event} */ e) =>
+                actions.setSize(Number(/** @type {HTMLSelectElement} */ (e.target).value)),
+            },
+            [2048, 4096, 8192].map((n) =>
+              h('option', { value: n, selected: n === options.size }, `${n}×${n}`),
+            ),
           ),
         ),
-      ),
-      h(
-        'label',
-        { class: 'check' },
-        h('input', {
-          type: 'checkbox',
-          checked: options.guides,
-          onChange: (/** @type {Event} */ e) =>
-            actions.setGuides(/** @type {HTMLInputElement} */ (e.target).checked),
-        }),
-        T.withGuides,
+        h(
+          'label',
+          { class: 'check' },
+          h('input', {
+            type: 'checkbox',
+            checked: options.guides,
+            onChange: (/** @type {Event} */ e) =>
+              actions.setGuides(/** @type {HTMLInputElement} */ (e.target).checked),
+          }),
+          T.withGuides,
+        ),
       ),
       h(
         'button',
         { class: 'btn small primary', disabled: options.busy, onClick: actions.downloadAll },
         options.busy ? T.preparing : T.downloadAll,
+      ),
+      h(
+        'details',
+        { class: 'how' },
+        h('summary', {}, T.howItWorks),
+        h('p', { class: 'hint' }, `${T.slotsHelp} ${T.templatesHelp}`),
       ),
     ),
   );
@@ -127,23 +136,29 @@ export function renderSlots(root, slots, state, actions, options) {
           },
           T.downloadUv,
         ),
-        h(
-          'button',
-          { class: 'btn small ghost', onClick: () => actions.reset(slot.id), disabled: !current },
-          T.useGrid,
-        ),
-        h(
-          'label',
-          { class: 'check' },
-          h('input', {
-            type: 'checkbox',
-            checked: current?.flipV ?? false,
-            onChange: (/** @type {Event} */ e) =>
-              actions.flip(slot.id, /** @type {HTMLInputElement} */ (e.target).checked),
-          }),
-          T.flipV,
-        ),
       ),
+      current
+        ? h(
+            'div',
+            { class: 'slot-extra' },
+            h(
+              'label',
+              { class: 'check' },
+              h('input', {
+                type: 'checkbox',
+                checked: current.flipV,
+                onChange: (/** @type {Event} */ e) =>
+                  actions.flip(slot.id, /** @type {HTMLInputElement} */ (e.target).checked),
+              }),
+              T.flipV,
+            ),
+            h(
+              'button',
+              { class: 'btn small ghost', onClick: () => actions.reset(slot.id) },
+              T.useGrid,
+            ),
+          )
+        : null,
     );
     row.addEventListener('dragover', (e) => {
       e.preventDefault();

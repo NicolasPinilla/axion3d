@@ -28,6 +28,7 @@ export const T = {
   slotsHelp: 'Carga una imagen PNG, JPG o WebP en cada pieza pintable, o arrástrala sobre la fila.',
   loadImage: 'Cargar imagen',
   useGrid: 'Quitar imagen',
+  howItWorks: '¿Cómo funciona?',
   flipV: 'Voltear V',
   visibility: 'Visibilidad',
   views: {
@@ -74,7 +75,7 @@ export const T = {
   downloadUv: 'Descargar PNG',
   downloadAll: 'Todas las plantillas (ZIP de PNG)',
   templateSize: 'Tamaño de la plantilla',
-  withGuides: 'Con cuadrícula A1–H8 y rótulos',
+  withGuides: 'Cuadrícula A1–H8',
   templatesHelp:
     'Descarga el mapa UV de cada pieza para pintar encima en tu editor. Cada plantilla tiene el tamaño de la textura; la pintura de ejemplo es solo una referencia.',
   noPaintable: 'Este camión no tiene piezas pintables montadas.',
