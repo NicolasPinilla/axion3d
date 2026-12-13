@@ -28,6 +28,7 @@ describe('loadTruckConfig', () => {
     expect(config.chassis.map((c) => c.id)).toEqual(['4x2', '8x4']);
     expect(config.chassis[0].name).toBe('4x2');
     expect(config.chassis[0].model).toBe('vehicle/truck/volvo_fh_2021/chassis/chs_4x2.pmd');
+    expect(config.chassis[1].model).toBe('vehicle/truck/volvo_fh_2021/chassis/chs_8x4.pmd');
     expect(config.defaultChassisId).toBe('4x2');
     expect(config.defaultCabinId).toBe('l2h1_aero');
   });
