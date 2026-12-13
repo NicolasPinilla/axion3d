@@ -1,0 +1,796 @@
+import { categoryOf, groupSlots, slotLabel } from '../catalog/categories.js';
+import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from '../catalog/setup.js';
+import { Viewer } from '../viewer/scene.js';
+import { zipStore } from '../util/zip.js';
+import { connect } from '../worker/rpc.js';
+import { PartPreviewer } from '../viewer/preview.js';
+import { renderAccessories } from './accessories-panel.js';
+import { clear, h } from './dom.js';
+import { fileSafe, saveBlob } from './download.js';
+import { renderPicker } from './part-picker.js';
+import { showLanding } from './landing.js';
+import { renderSlots, validateImage } from './slots-panel.js';
+import { T } from './strings.js';
+
+/**
+ * @typedef {import('../catalog/truck-config.js').TruckConfig} TruckConfig
+ * @typedef {import('../catalog/truck-config.js').Accessory} Accessory
+ * @typedef {import('../catalog/trucks.js').Truck} Truck
+ */
+
+/** Mounts the whole app inside `root`. @param {HTMLElement} root */
+export function startApp(root) {
+  const worker = new Worker(new URL('../worker/game.worker.js', import.meta.url), {
+    type: 'module',
+  });
+  const game = connect(worker);
+
+  /**
+   * @type {{
+   *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
+   *   selection: Map<string, Accessory>, images: Map<string, { name: string, flipV: boolean }>,
+   *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
+   *   tab: 'acc' | 'tex' | 'layers', category: string, focus: string | null, pendingFocus: string | null,
+   *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
+   *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
+   *   guides: boolean, exporting: boolean, picker: string | null,
+   * }}
+   */
+  const state = {
+    trucks: [],
+    config: null,
+    truckId: '',
+    cabinId: '',
+    chassisId: '',
+    selection: new Map(),
+    images: new Map(),
+    model: null,
+    buildId: 0,
+    building: false,
+    tab: 'acc',
+    category: '',
+    focus: null,
+    pendingFocus: null,
+    notice: null,
+    undo: null,
+    thumbs: new Map(),
+    mode: 'paint',
+    templateSize: 4096,
+    guides: true,
+    exporting: false,
+    picker: null,
+  };
+  /** @type {Viewer | null} */
+  let viewer = null;
+  /** @type {Map<string, ImageBitmap>} */
+  const bitmaps = new Map();
+  /** Pictures of single parts, by truck / cabin / chassis / accessory; null when unavailable. @type {Map<string, HTMLCanvasElement | null>} */
+  const previews = new Map();
+  /** @type {PartPreviewer | null} */
+  let previewer = null;
+
+  // ---- screens ---------------------------------------------------------------------------
+  /** @param {import('../gamefs/pick.js').GameFiles} files */
+  async function openGame(files) {
+    showBusy(T.loadingGame);
+    try {
+      state.trucks = await game.call('open', files, 'es_es');
+    } catch (e) {
+      await showLanding(root, openGame, `${T.notAFolder}: ${e instanceof Error ? e.message : e}`);
+      return;
+    }
+    await showWorkspace();
+  }
+
+  /** @param {string} message */
+  function showBusy(message) {
+    clear(root).append(
+      h(
+        'div',
+        { class: 'busy', role: 'status' },
+        h('div', { class: 'spinner' }),
+        h('p', {}, message),
+      ),
+    );
+  }
+
+  async function showWorkspace() {
+    const side = h('aside', { class: 'sidebar' });
+    const stage = h('div', { class: 'stage' });
+    const info = h('div', { class: 'pick-info' }, T.pickNothing);
+    const toast = h('div', { class: 'toast', role: 'alert', hidden: true });
+    const loading = h(
+      'div',
+      { class: 'stage-loading', hidden: true },
+      h('div', { class: 'spinner' }),
+      h('span', {}, T.loadingTruck),
+    );
+    const toolbar = h('div', { class: 'toolbar' });
+    const canvasHost = h('div', { class: 'canvas-host' });
+    const pickerRoot = h('aside', { class: 'picker', hidden: true, 'aria-label': T.tabs.acc });
+    stage.append(canvasHost, toolbar, info, toast, loading, pickerRoot);
+    clear(root).append(
+      h(
+        'header',
+        { class: 'topbar' },
+        h(
+          'div',
+          { class: 'brand' },
+          h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
+          h('img', { class: 'wordmark', src: '/brand/wordmark.png', alt: T.appName }),
+        ),
+        h('span', { class: 'hint' }, T.tagline),
+        h(
+          'button',
+          { class: 'btn small ghost', onClick: () => void showLanding(root, openGame) },
+          T.pickButton,
+        ),
+      ),
+      h('div', { class: 'workspace' }, side, stage),
+    );
+
+    viewer?.dispose();
+    previewer?.dispose();
+    previewer = null;
+    previews.clear();
+    viewer = new Viewer(canvasHost);
+    viewer.onPick = (pick) => {
+      if (pick && pick.group !== 'cab' && pick.group !== 'chassis') {
+        state.tab = 'acc';
+        state.category = categoryOf(pick.group);
+        state.focus = pick.group;
+        renderTabs();
+        renderBody();
+        bodyRoot
+          .querySelector(`[data-slot="${CSS.escape(pick.group)}"]`)
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        if (accessoryRows().has(pick.group)) openPicker(pick.group, false);
+        else viewer?.setHighlight(pick.group);
+      }
+      if (!pick) return void (info.textContent = T.pickNothing);
+      const label = `${slotLabel(pick.group)} · ${state.model?.groups.find((g) => g.id === pick.group)?.label ?? pick.group}`;
+      info.replaceChildren(
+        h('div', {}, h('strong', {}, `${T.pickPiece}: `), label),
+        pick.slotId && pick.pixel && pick.cell
+          ? h(
+              'div',
+              {},
+              `${T.pickSlot}: ${pick.slotId} · ${T.pickPixel}: ${pick.pixel.x}, ${pick.pixel.y} · ${T.pickCell}: ${pick.cell}`,
+            )
+          : h('div', { class: 'hint' }, T.pickNoPaint),
+      );
+    };
+
+    for (const [name, label] of Object.entries(T.views)) {
+      toolbar.append(
+        h(
+          'button',
+          {
+            class: 'btn small',
+            onClick: () => viewer?.setView(/** @type {Parameters<Viewer['setView']>[0]} */ (name)),
+          },
+          label,
+        ),
+      );
+    }
+    const modeButtons = h('div', { class: 'tabstrip seg', role: 'tablist' });
+    function syncModeButtons() {
+      clear(modeButtons);
+      for (const [mode, label] of /** @type {const} */ ([
+        ['paint', T.paintMode],
+        ['uv', T.uvMode],
+      ])) {
+        modeButtons.append(
+          h(
+            'button',
+            {
+              class: `chip${state.mode === mode ? ' on' : ''}`,
+              role: 'tab',
+              'aria-selected': String(state.mode === mode),
+              onClick: () => setMode(mode),
+            },
+            label,
+          ),
+        );
+      }
+    }
+    syncModeButtons();
+    toolbar.append(modeButtons);
+    toolbar.append(
+      h(
+        'label',
+        { class: 'check' },
+        h('input', {
+          type: 'checkbox',
+          onChange: (/** @type {Event} */ e) =>
+            viewer?.setWireframe(/** @type {HTMLInputElement} */ (e.target).checked),
+        }),
+        T.wireframe,
+      ),
+      h(
+        'label',
+        { class: 'check' },
+        h('input', {
+          type: 'checkbox',
+          onChange: (/** @type {Event} */ e) =>
+            viewer?.setBackground(
+              /** @type {HTMLInputElement} */ (e.target).checked ? 'light' : 'dark',
+            ),
+        }),
+        T.light,
+      ),
+      h(
+        'button',
+        {
+          class: 'btn small',
+          onClick: () => {
+            const a = h('a', {
+              href: viewer?.screenshot(),
+              download: `axion3d-${state.truckId}.png`,
+            });
+            a.click();
+          },
+        },
+        T.screenshot,
+      ),
+    );
+
+    /** @param {string} message */
+    function showError(message) {
+      toast.textContent = message;
+      toast.hidden = false;
+      setTimeout(() => (toast.hidden = true), 6000);
+    }
+
+    // ---- sidebar -------------------------------------------------------------------------
+    const headRoot = h('div', { class: 'side-head' });
+    const tabsRoot = h('div', { class: 'tabstrip main-tabs', role: 'tablist' });
+    const bodyRoot = h('div', { class: 'side-body' });
+    side.append(headRoot, tabsRoot, bodyRoot);
+
+    function renderSidebar() {
+      renderHead();
+      renderTabs();
+      renderBody();
+    }
+
+    function renderHead() {
+      const config = state.config;
+      clear(headRoot);
+      /** @type {Map<string, Truck[]>} */
+      const byBrand = new Map();
+      for (const t of state.trucks) byBrand.set(t.brand, [...(byBrand.get(t.brand) ?? []), t]);
+      const truckSelect = h(
+        'select',
+        {
+          id: 'truck-select',
+          'aria-label': T.truck,
+          onChange: (/** @type {Event} */ e) =>
+            void selectTruck(/** @type {HTMLSelectElement} */ (e.target).value),
+        },
+        [...byBrand]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([brand, list]) =>
+            h(
+              'optgroup',
+              { label: brand },
+              list.map((t) =>
+                h(
+                  'option',
+                  { value: t.id, selected: t.id === state.truckId },
+                  t.origin === 'dlc' ? `${t.series} · ${T.dlc}` : t.series,
+                ),
+              ),
+            ),
+          ),
+      );
+      headRoot.append(h('label', { class: 'field' }, h('span', {}, T.truck), truckSelect));
+      if (!config) return;
+      const cabins = cabinsFor(config, state.chassisId);
+      headRoot.append(
+        h(
+          'div',
+          { class: 'pair' },
+          h(
+            'label',
+            { class: 'field' },
+            h('span', {}, T.cabin),
+            h(
+              'select',
+              {
+                id: 'cabin-select',
+                onChange: (/** @type {Event} */ e) => {
+                  state.cabinId = /** @type {HTMLSelectElement} */ (e.target).value;
+                  resetAccessories();
+                },
+              },
+              cabins.map((c) =>
+                h('option', { value: c.id, selected: c.id === state.cabinId }, c.name),
+              ),
+            ),
+          ),
+          h(
+            'label',
+            { class: 'field' },
+            h('span', {}, T.chassis),
+            h(
+              'select',
+              {
+                id: 'chassis-select',
+                onChange: (/** @type {Event} */ e) => {
+                  state.chassisId = /** @type {HTMLSelectElement} */ (e.target).value;
+                  if (!cabinsFor(config, state.chassisId).some((c) => c.id === state.cabinId))
+                    state.cabinId = cabinsFor(config, state.chassisId)[0]?.id ?? state.cabinId;
+                  resetAccessories();
+                },
+              },
+              config.chassis.map((c) =>
+                h('option', { value: c.id, selected: c.id === state.chassisId }, c.name),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    function renderTabs() {
+      clear(tabsRoot);
+      for (const [id, label] of Object.entries(T.tabs)) {
+        tabsRoot.append(
+          h(
+            'button',
+            {
+              class: `chip${state.tab === id ? ' on' : ''}`,
+              role: 'tab',
+              'aria-selected': String(state.tab === id),
+              onClick: () => {
+                state.tab = /** @type {typeof state.tab} */ (id);
+                renderTabs();
+                renderBody();
+              },
+            },
+            label,
+          ),
+        );
+      }
+    }
+
+    /** Mount points with at least one visible alternative for the current cabin and chassis. */
+    function accessoryRows() {
+      /** @type {Map<string, import('./accessories-panel.js').Row>} */
+      const rows = new Map();
+      const config = state.config;
+      if (!config) return rows;
+      const options = optionsBySlot(
+        config,
+        state.cabinId,
+        state.chassisId,
+        [...state.selection.values()].map((a) => a.unit),
+      );
+      for (const [slot, list] of options) {
+        const fits = list.filter((a) => a.models.exterior);
+        if (fits.length)
+          rows.set(slot, {
+            slot,
+            options: fits,
+            chosen: state.selection.get(slot),
+            effects: new Map(),
+          });
+      }
+      return rows;
+    }
+
+    /** @param {string} slot */
+    function thumb(slot) {
+      const cached = state.thumbs.get(slot);
+      if (cached || state.building || !state.model?.groups.some((g) => g.id === slot))
+        return cached ?? null;
+      const made = viewer?.thumbnail(slot, 176, 128) ?? null;
+      if (made) state.thumbs.set(slot, made);
+      return made;
+    }
+
+    function renderBody() {
+      const config = state.config;
+      clear(bodyRoot);
+      if (state.tab === 'acc') {
+        if (!config) return;
+        const rows = accessoryRows();
+        const tabs = groupSlots([...rows.keys()]);
+        if (!tabs.some((t) => t.category.id === state.category))
+          state.category = tabs[0]?.category.id ?? '';
+        const active = tabs.find((t) => t.category.id === state.category);
+        for (const slot of active?.slots ?? []) {
+          const row = /** @type {import('./accessories-panel.js').Row} */ (rows.get(slot));
+          for (const a of row.options) {
+            if (a.file === row.chosen?.file) continue;
+            const { effects } = applyChoice(
+              config,
+              state.cabinId,
+              state.chassisId,
+              state.selection,
+              slot,
+              a,
+            );
+            if (effects.length) row.effects.set(a.file, effects);
+          }
+        }
+        renderAccessories(bodyRoot, {
+          tabs,
+          active: state.category,
+          rows,
+          focus: state.focus,
+          thumb,
+          notice: state.notice,
+          onTab: (id) => {
+            state.category = id;
+            renderBody();
+          },
+          onOpen: (slot) => openPicker(slot, true),
+          onFocus: focusPart,
+          onUndo: undo,
+          onDismiss: () => {
+            state.notice = null;
+            state.undo = null;
+            renderBody();
+          },
+        });
+      } else if (state.tab === 'tex') {
+        renderSlots(
+          bodyRoot,
+          state.model?.slots ?? [],
+          state.images,
+          {
+            load: loadImage,
+            reset: resetImage,
+            flip: flipImage,
+            downloadUv,
+            downloadAll,
+            setMode,
+            setSize: (size) => (state.templateSize = size),
+            setGuides: (on) => (state.guides = on),
+          },
+          {
+            mode: state.mode,
+            size: state.templateSize,
+            guides: state.guides,
+            busy: state.exporting,
+            focus: state.focus,
+          },
+        );
+      } else {
+        const groups = state.model?.groups ?? [];
+        bodyRoot.append(
+          h('h3', {}, T.visibility),
+          h(
+            'div',
+            { class: 'vis' },
+            groups.map((g) =>
+              h(
+                'label',
+                { class: 'check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: viewer?.groups.get(g.id)?.visible ?? true,
+                  onChange: (/** @type {Event} */ e) =>
+                    viewer?.setGroupVisible(
+                      g.id,
+                      /** @type {HTMLInputElement} */ (e.target).checked,
+                    ),
+                }),
+                `${slotLabel(g.id)} · ${g.label}`,
+              ),
+            ),
+          ),
+        );
+      }
+    }
+
+    function renderPanels() {
+      renderBody();
+    }
+
+    // ---- actions -------------------------------------------------------------------------
+    /** @param {string} truckId */
+    async function selectTruck(truckId) {
+      state.truckId = truckId;
+      loading.hidden = false;
+      try {
+        state.config = await game.call('config', truckId);
+        const config = /** @type {TruckConfig} */ (state.config);
+        state.chassisId = config.defaultChassisId ?? config.chassis[0]?.id ?? '';
+        const fits = cabinsFor(config, state.chassisId);
+        state.cabinId = fits.find((c) => c.id === config.defaultCabinId)?.id ?? fits[0]?.id ?? '';
+        resetAccessories();
+      } catch (e) {
+        loading.hidden = true;
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+    }
+
+    function resetAccessories() {
+      const config = /** @type {TruckConfig} */ (state.config);
+      state.selection = defaultSetup(config, state.cabinId, state.chassisId);
+      state.notice = null;
+      state.undo = null;
+      state.focus = null;
+      state.pendingFocus = null;
+      closePicker();
+      renderSidebar();
+      void rebuild();
+    }
+
+    /** @param {string} slot @param {string} file "" leaves the mount point empty */
+    function choose(slot, file) {
+      const config = state.config;
+      if (!config) return;
+      const picked = file ? (config.accessoryByFile.get(file) ?? null) : null;
+      const before = state.selection;
+      const { selection, effects } = applyChoice(
+        config,
+        state.cabinId,
+        state.chassisId,
+        before,
+        slot,
+        picked,
+      );
+      state.selection = selection;
+      state.undo = before;
+      state.notice = effects.length ? { slot, effects } : null;
+      state.focus = picked ? slot : null;
+      state.pendingFocus = state.focus;
+      viewer?.setHighlight(null);
+      renderBody();
+      refreshPicker();
+      void rebuild();
+    }
+
+    function undo() {
+      if (!state.undo) return;
+      state.selection = state.undo;
+      state.undo = null;
+      state.notice = null;
+      state.pendingFocus = null;
+      renderBody();
+      refreshPicker();
+      void rebuild();
+    }
+
+    /** @param {string} file */
+    const previewKey = (file) => `${state.truckId}|${state.cabinId}|${state.chassisId}|${file}`;
+
+    /** Redraw the open picker with the current selection. */
+    function refreshPicker() {
+      const slot = state.picker;
+      const config = state.config;
+      const row = slot ? accessoryRows().get(slot) : undefined;
+      if (!slot || !config || !row) {
+        state.picker = null;
+        renderPicker(pickerRoot, null);
+        viewer?.setRightInset(0);
+        return;
+      }
+      const effects = new Map();
+      for (const a of row.options) {
+        if (a.file === row.chosen?.file) continue;
+        const r = applyChoice(config, state.cabinId, state.chassisId, state.selection, slot, a);
+        if (r.effects.length) effects.set(a.file, r.effects);
+      }
+      renderPicker(pickerRoot, {
+        slot,
+        options: row.options,
+        chosen: row.chosen,
+        effects,
+        lastEffects: state.notice?.slot === slot ? state.notice.effects : [],
+        preview: (a) => previews.get(previewKey(a.file)) ?? null,
+        onChoose: (file) => choose(slot, file),
+        onClose: closePicker,
+      });
+      viewer?.setRightInset(pickerRoot.offsetWidth + 12);
+    }
+
+    function closePicker() {
+      state.picker = null;
+      renderPicker(pickerRoot, null);
+      viewer?.setRightInset(0);
+      viewer?.setHighlight(null);
+    }
+
+    /** @param {string} slot @param {boolean} fly */
+    function openPicker(slot, fly) {
+      state.picker = slot;
+      state.focus = slot;
+      if (fly && state.model?.groups.some((g) => g.id === slot)) viewer?.focusGroup(slot);
+      else viewer?.setHighlight(slot);
+      refreshPicker();
+      renderBody();
+      void loadPreviews(slot);
+    }
+
+    /** Pictures of every alternative, one after another so the page stays responsive. @param {string} slot */
+    async function loadPreviews(slot) {
+      const row = accessoryRows().get(slot);
+      if (!row) return;
+      const truckId = state.truckId;
+      for (const a of row.options) {
+        const key = previewKey(a.file);
+        if (previews.has(key)) continue;
+        if (state.picker !== slot || state.truckId !== truckId) return;
+        try {
+          const model = await game.call('preview', truckId, {
+            cabinId: state.cabinId,
+            chassisId: state.chassisId,
+            file: a.file,
+          });
+          previewer ??= new PartPreviewer();
+          previews.set(key, previewer.render(model.pieces));
+        } catch {
+          previews.set(key, null);
+        }
+        if (state.picker === slot) refreshPicker();
+      }
+    }
+
+    /** @param {string} slot */
+    function focusPart(slot) {
+      state.focus = slot;
+      viewer?.focusGroup(slot);
+      renderBody();
+    }
+
+    /** @param {'paint' | 'uv'} mode */
+    function setMode(mode) {
+      state.mode = mode;
+      viewer?.setMode(mode);
+      syncModeButtons();
+      if (state.tab === 'tex') renderBody();
+    }
+
+    /** @param {HTMLCanvasElement} canvas */
+    const pngOf = (canvas) =>
+      new Promise((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T.genericError))), 'image/png'),
+      );
+
+    /** @param {string} slotId */
+    function templateFor(slotId) {
+      const custom = bitmaps.get(slotId);
+      return /** @type {Viewer} */ (viewer).uvTemplate(
+        slotId,
+        custom ? undefined : state.templateSize,
+        state.guides,
+      );
+    }
+
+    /** @param {string} slotId */
+    async function downloadUv(slotId) {
+      try {
+        const canvas = templateFor(slotId);
+        saveBlob(
+          /** @type {Blob} */ (await pngOf(canvas)),
+          `axion3d_${fileSafe(state.truckId)}_${fileSafe(slotId)}_uv_${canvas.width}x${canvas.height}.png`,
+        );
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+    }
+
+    async function downloadAll() {
+      const slots = state.model?.slots ?? [];
+      if (!viewer || !slots.length || state.exporting) return;
+      state.exporting = true;
+      renderBody();
+      try {
+        /** @type {{ name: string, data: Uint8Array }[]} */
+        const files = [];
+        for (const slot of slots) {
+          const canvas = templateFor(slot.id);
+          const blob = /** @type {Blob} */ (await pngOf(canvas));
+          files.push({
+            name: `${fileSafe(slot.id)}_uv_${canvas.width}x${canvas.height}.png`,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          });
+        }
+        saveBlob(
+          new Blob([/** @type {BlobPart} */ (zipStore(files))], { type: 'application/zip' }),
+          `axion3d_${fileSafe(state.truckId)}_plantillas_uv.zip`,
+        );
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      } finally {
+        state.exporting = false;
+        renderBody();
+      }
+    }
+
+    async function rebuild() {
+      const config = state.config;
+      if (!config) return;
+      const id = ++state.buildId;
+      state.building = true;
+      loading.hidden = false;
+      try {
+        const model = await game.call('build', state.truckId, {
+          cabinId: state.cabinId,
+          chassisId: state.chassisId,
+          accessoryFiles: [...state.selection.values()].map((a) => a.file),
+        });
+        if (id !== state.buildId) return; // a newer request replaced this one
+        state.model = model;
+        viewer?.setModel(model);
+        for (const slot of model.slots) {
+          const bmp = bitmaps.get(slot.id);
+          if (bmp) viewer?.setSlotImage(slot.id, bmp);
+          viewer?.setSlotFlipV(slot.id, state.images.get(slot.id)?.flipV ?? false);
+        }
+        viewer?.setMode(state.mode);
+        state.thumbs.clear();
+        state.building = false;
+        if (model.missing.length) showError(T.missingHosts(model.missing.map(slotLabel)));
+        renderPanels();
+        refreshPicker();
+        if (state.pendingFocus) {
+          viewer?.focusGroup(state.pendingFocus);
+          state.pendingFocus = null;
+        }
+      } catch (e) {
+        if (id === state.buildId) showError(e instanceof Error ? e.message : T.genericError);
+      } finally {
+        if (id === state.buildId) {
+          loading.hidden = true;
+          state.building = false;
+        }
+      }
+    }
+
+    /** @param {string} slotId @param {File} file */
+    async function loadImage(slotId, file) {
+      const problem = validateImage(file);
+      if (problem) return showError(problem);
+      try {
+        const bmp = await createImageBitmap(file, {
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+        });
+        bitmaps.get(slotId)?.close();
+        bitmaps.set(slotId, bmp);
+        state.images.set(slotId, {
+          name: file.name,
+          flipV: state.images.get(slotId)?.flipV ?? false,
+        });
+        viewer?.setSlotImage(slotId, bmp);
+        renderPanels();
+      } catch {
+        showError(T.badImage);
+      }
+    }
+
+    /** @param {string} slotId */
+    function resetImage(slotId) {
+      bitmaps.get(slotId)?.close();
+      bitmaps.delete(slotId);
+      const flipV = state.images.get(slotId)?.flipV ?? false;
+      state.images.delete(slotId);
+      viewer?.setSlotImage(slotId, null);
+      viewer?.setSlotFlipV(slotId, flipV);
+      renderPanels();
+    }
+
+    /** @param {string} slotId @param {boolean} on */
+    function flipImage(slotId, on) {
+      const cur = state.images.get(slotId);
+      if (cur) cur.flipV = on;
+      else state.images.set(slotId, { name: '', flipV: on });
+      viewer?.setSlotFlipV(slotId, on);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.picker && stage.isConnected) closePicker();
+    });
+    renderSidebar();
+    const first = state.trucks.find((t) => t.id === 'volvo.fh_2024') ?? state.trucks[0];
+    if (first) await selectTruck(first.id);
+  }
+
+  void showLanding(root, openGame);
+}

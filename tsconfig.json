@@ -8,6 +8,7 @@
     "checkJs": true,
     "noEmit": true,
     "strict": true,
+    "types": ["node"],
     "skipLibCheck": true
   },
   "include": ["src", "vite.config.js", "eslint.config.js"]
