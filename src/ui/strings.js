@@ -27,7 +27,7 @@ export const T = {
   slots: 'Texturas',
   slotsHelp: 'Carga una imagen PNG, JPG o WebP en cada pieza pintable, o arrástrala sobre la fila.',
   loadImage: 'Cargar imagen',
-  useGrid: 'Cuadrícula',
+  useGrid: 'Quitar imagen',
   flipV: 'Voltear V',
   visibility: 'Visibilidad',
   views: {
@@ -55,4 +55,26 @@ export const T = {
   missingHosts: (/** @type {string[]} */ slots) =>
     `Sin punto de anclaje en este camión: ${slots.join(', ')}`,
   genericError: 'Algo salió mal',
+  tabs: { acc: 'Accesorios', tex: 'Texturas', layers: 'Capas' },
+  paintMode: 'Pintura',
+  uvMode: 'Mapa UV',
+  emptySlot: 'Sin montar',
+  effectsHint: '⚠ Al elegir una opción marcada se cambian otras piezas.',
+  noticeTitle: (/** @type {string} */ what) =>
+    `Cambio en «${what}»: también se ajustaron otras piezas`,
+  effectAdded: (/** @type {string} */ to) => `se añade ${to}`,
+  effectReplaced: (/** @type {string} */ from, /** @type {string} */ to) =>
+    `cambia ${from} → ${to}`,
+  effectRemoved: (/** @type {string} */ from) => `se quita ${from} (ya no es compatible)`,
+  undo: 'Deshacer',
+  dismiss: 'Entendido',
+  focusPart: 'Ver la pieza en el camión',
+  downloadUv: 'Plantilla UV',
+  downloadAll: 'Descargar todas (ZIP)',
+  templateSize: 'Tamaño de la plantilla',
+  withGuides: 'Con cuadrícula A1–H8 y rótulos',
+  templatesHelp:
+    'Descarga el mapa UV de cada pieza para pintar encima en tu editor. Cada plantilla tiene el tamaño de la textura; la pintura de ejemplo es solo una referencia.',
+  noPaintable: 'Este camión no tiene piezas pintables montadas.',
+  preparing: 'Preparando plantillas…',
 };

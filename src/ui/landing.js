@@ -100,8 +100,23 @@ export async function showLanding(root, onFiles, error) {
     h(
       'main',
       { class: 'landing' },
-      h('h1', {}, T.appName),
-      h('p', { class: 'tagline' }, T.tagline),
+      h(
+        'header',
+        { class: 'hero' },
+        h(
+          'div',
+          { class: 'hero-row' },
+          h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
+          h(
+            'div',
+            { class: 'hero-text' },
+            h('h1', { class: 'sr-only' }, T.appName),
+            h('img', { class: 'wordmark', src: '/brand/wordmark.png', alt: T.appName }),
+            h('img', { class: 'byline', src: '/brand/byline.png', alt: 'by Nexolabs' }),
+          ),
+        ),
+        h('p', { class: 'tagline' }, T.tagline),
+      ),
       h(
         'section',
         { class: 'card' },

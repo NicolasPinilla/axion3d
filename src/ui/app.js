@@ -1,7 +1,11 @@
-import { cabinsFor, defaultSetup, optionsBySlot } from '../catalog/setup.js';
+import { categoryOf, groupSlots, slotLabel } from '../catalog/categories.js';
+import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from '../catalog/setup.js';
 import { Viewer } from '../viewer/scene.js';
+import { zipStore } from '../util/zip.js';
 import { connect } from '../worker/rpc.js';
+import { renderAccessories } from './accessories-panel.js';
 import { clear, h } from './dom.js';
+import { saveBlob } from './download.js';
 import { showLanding } from './landing.js';
 import { renderSlots, validateImage } from './slots-panel.js';
 import { T } from './strings.js';
@@ -19,7 +23,17 @@ export function startApp(root) {
   });
   const game = connect(worker);
 
-  /** @type {{ trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string, selection: Map<string, Accessory>, images: Map<string, { name: string, flipV: boolean }>, model: import('../ets2/assemble.js').TruckModel | null, buildId: number }} */
+  /**
+   * @type {{
+   *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
+   *   selection: Map<string, Accessory>, images: Map<string, { name: string, flipV: boolean }>,
+   *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
+   *   tab: 'acc' | 'tex' | 'layers', category: string, focus: string | null, pendingFocus: string | null,
+   *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
+   *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
+   *   guides: boolean, exporting: boolean,
+   * }}
+   */
   const state = {
     trucks: [],
     config: null,
@@ -30,6 +44,18 @@ export function startApp(root) {
     images: new Map(),
     model: null,
     buildId: 0,
+    building: false,
+    tab: 'acc',
+    category: '',
+    focus: null,
+    pendingFocus: null,
+    notice: null,
+    undo: null,
+    thumbs: new Map(),
+    mode: 'paint',
+    templateSize: 4096,
+    guides: true,
+    exporting: false,
   };
   /** @type {Viewer | null} */
   let viewer = null;
@@ -79,7 +105,12 @@ export function startApp(root) {
       h(
         'header',
         { class: 'topbar' },
-        h('strong', {}, T.appName),
+        h(
+          'div',
+          { class: 'brand' },
+          h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
+          h('img', { class: 'wordmark', src: '/brand/wordmark.png', alt: T.appName }),
+        ),
         h('span', { class: 'hint' }, T.tagline),
         h(
           'button',
@@ -93,8 +124,19 @@ export function startApp(root) {
     viewer?.dispose();
     viewer = new Viewer(canvasHost);
     viewer.onPick = (pick) => {
+      if (pick && pick.group !== 'cab' && pick.group !== 'chassis') {
+        state.tab = 'acc';
+        state.category = categoryOf(pick.group);
+        state.focus = pick.group;
+        viewer?.setHighlight(pick.group);
+        renderTabs();
+        renderBody();
+        bodyRoot
+          .querySelector(`[data-slot="${CSS.escape(pick.group)}"]`)
+          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
       if (!pick) return void (info.textContent = T.pickNothing);
-      const label = state.model?.groups.find((g) => g.id === pick.group)?.label ?? pick.group;
+      const label = `${slotLabel(pick.group)} · ${state.model?.groups.find((g) => g.id === pick.group)?.label ?? pick.group}`;
       info.replaceChildren(
         h('div', {}, h('strong', {}, `${T.pickPiece}: `), label),
         pick.slotId && pick.pixel && pick.cell
@@ -119,6 +161,29 @@ export function startApp(root) {
         ),
       );
     }
+    const modeButtons = h('div', { class: 'tabstrip seg', role: 'tablist' });
+    function syncModeButtons() {
+      clear(modeButtons);
+      for (const [mode, label] of /** @type {const} */ ([
+        ['paint', T.paintMode],
+        ['uv', T.uvMode],
+      ])) {
+        modeButtons.append(
+          h(
+            'button',
+            {
+              class: `chip${state.mode === mode ? ' on' : ''}`,
+              role: 'tab',
+              'aria-selected': String(state.mode === mode),
+              onClick: () => setMode(mode),
+            },
+            label,
+          ),
+        );
+      }
+    }
+    syncModeButtons();
+    toolbar.append(modeButtons);
     toolbar.append(
       h(
         'label',
@@ -166,12 +231,20 @@ export function startApp(root) {
     }
 
     // ---- sidebar -------------------------------------------------------------------------
-    const slotsRoot = h('section', { class: 'panel' });
-    const visRoot = h('section', { class: 'panel' });
+    const headRoot = h('div', { class: 'side-head' });
+    const tabsRoot = h('div', { class: 'tabstrip main-tabs', role: 'tablist' });
+    const bodyRoot = h('div', { class: 'side-body' });
+    side.append(headRoot, tabsRoot, bodyRoot);
 
     function renderSidebar() {
+      renderHead();
+      renderTabs();
+      renderBody();
+    }
+
+    function renderHead() {
       const config = state.config;
-      clear(side);
+      clear(headRoot);
       /** @type {Map<string, Truck[]>} */
       const byBrand = new Map();
       for (const t of state.trucks) byBrand.set(t.brand, [...(byBrand.get(t.brand) ?? []), t]);
@@ -199,11 +272,13 @@ export function startApp(root) {
             ),
           ),
       );
-      side.append(h('label', { class: 'field' }, h('span', {}, T.truck), truckSelect));
-
-      if (config) {
-        const cabins = cabinsFor(config, state.chassisId);
-        side.append(
+      headRoot.append(h('label', { class: 'field' }, h('span', {}, T.truck), truckSelect));
+      if (!config) return;
+      const cabins = cabinsFor(config, state.chassisId);
+      headRoot.append(
+        h(
+          'div',
+          { class: 'pair' },
           h(
             'label',
             { class: 'field' },
@@ -242,95 +317,165 @@ export function startApp(root) {
               ),
             ),
           ),
-        );
-        const options = optionsBySlot(
-          config,
-          state.cabinId,
-          state.chassisId,
-          [...state.selection.values()].map((a) => a.unit),
-        );
-        const rows = [...options]
-          .map(([slot, list]) => ({ slot, list: list.filter((a) => a.models.exterior) }))
-          .filter((r) => r.list.length)
-          .sort(
-            (a, b) =>
-              Number(state.selection.has(b.slot)) - Number(state.selection.has(a.slot)) ||
-              a.slot.localeCompare(b.slot),
-          );
-        side.append(
-          h('h3', {}, T.accessories),
+        ),
+      );
+    }
+
+    function renderTabs() {
+      clear(tabsRoot);
+      for (const [id, label] of Object.entries(T.tabs)) {
+        tabsRoot.append(
           h(
-            'div',
-            { class: 'accessories' },
-            rows.map(({ slot, list }) => {
-              const chosen = state.selection.get(slot);
-              return h(
-                'label',
-                { class: 'field compact' },
-                h('span', {}, slot),
-                h(
-                  'select',
-                  {
-                    'data-accessory': slot,
-                    onChange: (/** @type {Event} */ e) => {
-                      const file = /** @type {HTMLSelectElement} */ (e.target).value;
-                      const picked = file ? config.accessoryByFile.get(file) : undefined;
-                      if (picked) state.selection.set(slot, picked);
-                      else state.selection.delete(slot);
-                      renderSidebar();
-                      void rebuild();
-                    },
-                  },
-                  h('option', { value: '' }, T.none),
-                  list.map((a) =>
-                    h(
-                      'option',
-                      { value: a.file, selected: a.file === chosen?.file },
-                      `${a.name} · ${a.id}`,
-                    ),
-                  ),
-                ),
-              );
-            }),
+            'button',
+            {
+              class: `chip${state.tab === id ? ' on' : ''}`,
+              role: 'tab',
+              'aria-selected': String(state.tab === id),
+              onClick: () => {
+                state.tab = /** @type {typeof state.tab} */ (id);
+                renderTabs();
+                renderBody();
+              },
+            },
+            label,
           ),
         );
       }
-      side.append(slotsRoot, visRoot);
-      renderPanels();
     }
 
-    function renderPanels() {
-      renderSlots(slotsRoot, state.model?.slots ?? [], state.images, {
-        load: loadImage,
-        reset: resetImage,
-        flip: flipImage,
-      });
-      clear(visRoot);
-      if (state.model?.groups.length) {
-        visRoot.append(
+    /** Mount points with at least one visible alternative for the current cabin and chassis. */
+    function accessoryRows() {
+      /** @type {Map<string, import('./accessories-panel.js').Row>} */
+      const rows = new Map();
+      const config = state.config;
+      if (!config) return rows;
+      const options = optionsBySlot(
+        config,
+        state.cabinId,
+        state.chassisId,
+        [...state.selection.values()].map((a) => a.unit),
+      );
+      for (const [slot, list] of options) {
+        const fits = list.filter((a) => a.models.exterior);
+        if (fits.length)
+          rows.set(slot, {
+            slot,
+            options: fits,
+            chosen: state.selection.get(slot),
+            effects: new Map(),
+          });
+      }
+      return rows;
+    }
+
+    /** @param {string} slot */
+    function thumb(slot) {
+      const cached = state.thumbs.get(slot);
+      if (cached || state.building || !state.model?.groups.some((g) => g.id === slot))
+        return cached ?? null;
+      const made = viewer?.thumbnail(slot, 176, 128) ?? null;
+      if (made) state.thumbs.set(slot, made);
+      return made;
+    }
+
+    function renderBody() {
+      const config = state.config;
+      clear(bodyRoot);
+      if (state.tab === 'acc') {
+        if (!config) return;
+        const rows = accessoryRows();
+        const tabs = groupSlots([...rows.keys()]);
+        if (!tabs.some((t) => t.category.id === state.category))
+          state.category = tabs[0]?.category.id ?? '';
+        const active = tabs.find((t) => t.category.id === state.category);
+        for (const slot of active?.slots ?? []) {
+          const row = /** @type {import('./accessories-panel.js').Row} */ (rows.get(slot));
+          for (const a of row.options) {
+            if (a.file === row.chosen?.file) continue;
+            const { effects } = applyChoice(
+              config,
+              state.cabinId,
+              state.chassisId,
+              state.selection,
+              slot,
+              a,
+            );
+            if (effects.length) row.effects.set(a.file, effects);
+          }
+        }
+        renderAccessories(bodyRoot, {
+          tabs,
+          active: state.category,
+          rows,
+          focus: state.focus,
+          thumb,
+          notice: state.notice,
+          onTab: (id) => {
+            state.category = id;
+            renderBody();
+          },
+          onChoose: choose,
+          onFocus: focusPart,
+          onUndo: undo,
+          onDismiss: () => {
+            state.notice = null;
+            state.undo = null;
+            renderBody();
+          },
+        });
+      } else if (state.tab === 'tex') {
+        renderSlots(
+          bodyRoot,
+          state.model?.slots ?? [],
+          state.images,
+          {
+            load: loadImage,
+            reset: resetImage,
+            flip: flipImage,
+            downloadUv,
+            downloadAll,
+            setMode,
+            setSize: (size) => (state.templateSize = size),
+            setGuides: (on) => (state.guides = on),
+          },
+          {
+            mode: state.mode,
+            size: state.templateSize,
+            guides: state.guides,
+            busy: state.exporting,
+            focus: state.focus,
+          },
+        );
+      } else {
+        const groups = state.model?.groups ?? [];
+        bodyRoot.append(
           h('h3', {}, T.visibility),
           h(
             'div',
             { class: 'vis' },
-            state.model.groups.map((g) =>
+            groups.map((g) =>
               h(
                 'label',
                 { class: 'check' },
                 h('input', {
                   type: 'checkbox',
-                  checked: true,
+                  checked: viewer?.groups.get(g.id)?.visible ?? true,
                   onChange: (/** @type {Event} */ e) =>
                     viewer?.setGroupVisible(
                       g.id,
                       /** @type {HTMLInputElement} */ (e.target).checked,
                     ),
                 }),
-                g.label,
+                `${slotLabel(g.id)} · ${g.label}`,
               ),
             ),
           ),
         );
       }
+    }
+
+    function renderPanels() {
+      renderBody();
     }
 
     // ---- actions -------------------------------------------------------------------------
@@ -354,14 +499,125 @@ export function startApp(root) {
     function resetAccessories() {
       const config = /** @type {TruckConfig} */ (state.config);
       state.selection = defaultSetup(config, state.cabinId, state.chassisId);
+      state.notice = null;
+      state.undo = null;
+      state.focus = null;
+      state.pendingFocus = null;
       renderSidebar();
       void rebuild();
+    }
+
+    /** @param {string} slot @param {string} file "" leaves the mount point empty */
+    function choose(slot, file) {
+      const config = state.config;
+      if (!config) return;
+      const picked = file ? (config.accessoryByFile.get(file) ?? null) : null;
+      const before = state.selection;
+      const { selection, effects } = applyChoice(
+        config,
+        state.cabinId,
+        state.chassisId,
+        before,
+        slot,
+        picked,
+      );
+      state.selection = selection;
+      state.undo = before;
+      state.notice = effects.length ? { slot, effects } : null;
+      state.focus = picked ? slot : null;
+      state.pendingFocus = state.focus;
+      viewer?.setHighlight(null);
+      renderBody();
+      void rebuild();
+    }
+
+    function undo() {
+      if (!state.undo) return;
+      state.selection = state.undo;
+      state.undo = null;
+      state.notice = null;
+      state.pendingFocus = null;
+      renderBody();
+      void rebuild();
+    }
+
+    /** @param {string} slot */
+    function focusPart(slot) {
+      state.focus = slot;
+      viewer?.focusGroup(slot);
+      renderBody();
+    }
+
+    /** @param {'paint' | 'uv'} mode */
+    function setMode(mode) {
+      state.mode = mode;
+      viewer?.setMode(mode);
+      syncModeButtons();
+      if (state.tab === 'tex') renderBody();
+    }
+
+    /** @param {HTMLCanvasElement} canvas */
+    const pngOf = (canvas) =>
+      new Promise((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T.genericError))), 'image/png'),
+      );
+
+    /** @param {string} slotId */
+    function templateFor(slotId) {
+      const custom = bitmaps.get(slotId);
+      return /** @type {Viewer} */ (viewer).uvTemplate(
+        slotId,
+        custom ? undefined : state.templateSize,
+        state.guides,
+      );
+    }
+
+    /** @param {string} slotId */
+    async function downloadUv(slotId) {
+      try {
+        const canvas = templateFor(slotId);
+        saveBlob(
+          /** @type {Blob} */ (await pngOf(canvas)),
+          `axion3d_${state.truckId}_${slotId}_uv_${canvas.width}x${canvas.height}.png`,
+        );
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+    }
+
+    async function downloadAll() {
+      const slots = state.model?.slots ?? [];
+      if (!viewer || !slots.length || state.exporting) return;
+      state.exporting = true;
+      renderBody();
+      try {
+        /** @type {{ name: string, data: Uint8Array }[]} */
+        const files = [];
+        for (const slot of slots) {
+          const canvas = templateFor(slot.id);
+          const blob = /** @type {Blob} */ (await pngOf(canvas));
+          files.push({
+            name: `${slot.id}_uv_${canvas.width}x${canvas.height}.png`,
+            data: new Uint8Array(await blob.arrayBuffer()),
+          });
+        }
+        saveBlob(
+          new Blob([/** @type {BlobPart} */ (zipStore(files))], { type: 'application/zip' }),
+          `axion3d_${state.truckId}_plantillas_uv.zip`,
+        );
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      } finally {
+        state.exporting = false;
+        renderBody();
+      }
     }
 
     async function rebuild() {
       const config = state.config;
       if (!config) return;
       const id = ++state.buildId;
+      state.building = true;
       loading.hidden = false;
       try {
         const model = await game.call('build', state.truckId, {
@@ -377,12 +633,22 @@ export function startApp(root) {
           if (bmp) viewer?.setSlotImage(slot.id, bmp);
           viewer?.setSlotFlipV(slot.id, state.images.get(slot.id)?.flipV ?? false);
         }
-        if (model.missing.length) showError(T.missingHosts(model.missing));
+        viewer?.setMode(state.mode);
+        state.thumbs.clear();
+        state.building = false;
+        if (model.missing.length) showError(T.missingHosts(model.missing.map(slotLabel)));
         renderPanels();
+        if (state.pendingFocus) {
+          viewer?.focusGroup(state.pendingFocus);
+          state.pendingFocus = null;
+        }
       } catch (e) {
         if (id === state.buildId) showError(e instanceof Error ? e.message : T.genericError);
       } finally {
-        if (id === state.buildId) loading.hidden = true;
+        if (id === state.buildId) {
+          loading.hidden = true;
+          state.building = false;
+        }
       }
     }
 

@@ -1,3 +1,4 @@
+import { slotLabel } from '../catalog/categories.js';
 import { clear, h } from './dom.js';
 import { T } from './strings.js';
 
@@ -20,12 +21,75 @@ export function validateImage(file) {
  * @param {HTMLElement} root
  * @param {import('../ets2/assemble.js').TextureSlot[]} slots
  * @param {Map<string, { name: string, flipV: boolean }>} state images already loaded, by slot
- * @param {{ load: (slotId: string, file: File) => Promise<void>, reset: (slotId: string) => void, flip: (slotId: string, on: boolean) => void }} actions
+ * @param {{
+ *   load: (slotId: string, file: File) => Promise<void>,
+ *   reset: (slotId: string) => void,
+ *   flip: (slotId: string, on: boolean) => void,
+ *   downloadUv: (slotId: string) => void,
+ *   downloadAll: () => void,
+ *   setMode: (mode: 'paint' | 'uv') => void,
+ *   setSize: (size: number) => void,
+ *   setGuides: (on: boolean) => void,
+ * }} actions
+ * @param {{ mode: 'paint' | 'uv', size: number, guides: boolean, busy: boolean, focus: string | null }} options
  */
-export function renderSlots(root, slots, state, actions) {
+export function renderSlots(root, slots, state, actions, options) {
   clear(root);
-  if (!slots.length) return;
-  root.append(h('h3', {}, T.slots), h('p', { class: 'hint' }, T.slotsHelp));
+  if (!slots.length) return void root.append(h('p', { class: 'hint' }, T.noPaintable));
+  /** @param {'paint' | 'uv'} mode @param {string} label */
+  const modeButton = (mode, label) =>
+    h(
+      'button',
+      {
+        class: `chip${options.mode === mode ? ' on' : ''}`,
+        role: 'tab',
+        'aria-selected': String(options.mode === mode),
+        onClick: () => actions.setMode(mode),
+      },
+      label,
+    );
+  root.append(
+    h('div', { class: 'tabstrip', role: 'tablist' }, [
+      modeButton('paint', T.paintMode),
+      modeButton('uv', T.uvMode),
+    ]),
+    h('p', { class: 'hint' }, `${T.slotsHelp} ${T.templatesHelp}`),
+    h(
+      'div',
+      { class: 'tpl-options' },
+      h(
+        'label',
+        { class: 'field compact' },
+        h('span', {}, T.templateSize),
+        h(
+          'select',
+          {
+            onChange: (/** @type {Event} */ e) =>
+              actions.setSize(Number(/** @type {HTMLSelectElement} */ (e.target).value)),
+          },
+          [2048, 4096, 8192].map((n) =>
+            h('option', { value: n, selected: n === options.size }, `${n}×${n}`),
+          ),
+        ),
+      ),
+      h(
+        'label',
+        { class: 'check' },
+        h('input', {
+          type: 'checkbox',
+          checked: options.guides,
+          onChange: (/** @type {Event} */ e) =>
+            actions.setGuides(/** @type {HTMLInputElement} */ (e.target).checked),
+        }),
+        T.withGuides,
+      ),
+      h(
+        'button',
+        { class: 'btn small primary', disabled: options.busy, onClick: actions.downloadAll },
+        options.busy ? T.preparing : T.downloadAll,
+      ),
+    ),
+  );
   for (const slot of slots) {
     const current = state.get(slot.id);
     const input = /** @type {HTMLInputElement} */ (
@@ -38,18 +102,31 @@ export function renderSlots(root, slots, state, actions) {
     });
     const row = h(
       'div',
-      { class: 'slot-row', 'data-slot': slot.id },
+      { class: `slot-row${options.focus === slot.id ? ' focus' : ''}`, 'data-slot': slot.id },
       h(
         'div',
         { class: 'slot-title' },
-        h('strong', {}, slot.label),
-        h('span', { class: 'hint' }, current ? current.name : `${slot.width}×${slot.height}`),
+        h('strong', {}, slotLabel(slot.id)),
+        h(
+          'span',
+          { class: 'hint' },
+          [slot.label, current ? current.name : `${slot.width}×${slot.height}`].join(' · '),
+        ),
       ),
       h(
         'div',
         { class: 'slot-actions' },
         input,
         h('button', { class: 'btn small', onClick: () => input.click() }, T.loadImage),
+        h(
+          'button',
+          {
+            class: 'btn small',
+            onClick: () => actions.downloadUv(slot.id),
+            disabled: options.busy,
+          },
+          T.downloadUv,
+        ),
         h(
           'button',
           { class: 'btn small ghost', onClick: () => actions.reset(slot.id), disabled: !current },
