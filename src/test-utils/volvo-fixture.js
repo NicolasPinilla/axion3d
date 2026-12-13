@@ -29,7 +29,8 @@ export const FILES = {
   }),
   [`${T}/chassis/8x4.sii`]: sii('accessory_chassis_data', '8x4.volvo.fh_2024.chassis', {
     name: '@@chassis_8x4@@',
-    detail_model: '/vehicle/truck/volvo_fh_2021/chassis/chs_8x4.pmd',
+    // some trucks (Renault T) name the model `model` instead of `detail_model`
+    model: '/vehicle/truck/volvo_fh_2021/chassis/chs_8x4.pmd',
   }),
   [`${T}/cabin/l2h1_aero.sii`]: sii('accessory_cabin_data', 'l2h1_aero.volvo.fh_2024.cabin', {
     name: '@@cabin_l2h1@@',

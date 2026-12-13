@@ -98,7 +98,7 @@ export async function loadTruckConfig(vfs, locale, truckId) {
       if (!u) continue;
       out.push({
         ...part(file, u),
-        model: clean(text(u.props.detail_model) ?? ''),
+        model: clean(text(u.props.detail_model) ?? text(u.props.model) ?? ''),
         variant: text(u.props.variant),
         look: text(u.props.look),
       });
