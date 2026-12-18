@@ -17,6 +17,8 @@ serve(
     },
     /** @param {string} truckId */
     config: (truckId) => need().config(truckId),
+    /** @param {string} truckId */
+    dealer: (truckId) => need().dealer(truckId),
     /** @param {string} truckId @param {{ cabinId: string, chassisId: string, accessoryFiles: string[] }} selection */
     build: (truckId, selection) => need().build(truckId, selection),
     /** @param {string} truckId @param {{ cabinId: string, chassisId: string, file: string }} selection */

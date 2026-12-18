@@ -35,6 +35,7 @@ describe.skipIf(!gameDir)('GameSession on the real game', () => {
       chassisId: '4x2',
       accessoryFiles: [...setup.values()].map((a) => a.file),
     });
+    expect((await session.dealer('volvo.fh_2024')).length).toBeGreaterThan(0);
     expect(model.pieces.length).toBeGreaterThan(50);
     expect(model.slots.map((s) => s.id)).toContain('general');
     const cab = model.pieces.filter((p) => p.group === 'cab' && p.paintSlot === 'general');
