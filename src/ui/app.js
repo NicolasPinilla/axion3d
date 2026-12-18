@@ -4,7 +4,10 @@ import { Viewer } from '../viewer/scene.js';
 import { zipStore } from '../util/zip.js';
 import { connect } from '../worker/rpc.js';
 import { PartPreviewer } from '../viewer/preview.js';
+import { fromBackup, resolveRecord, toBackup } from '../garage/record.js';
+import { deleteRecord, listRecords, putRecords } from '../garage/store.js';
 import { renderAccessories } from './accessories-panel.js';
+import { renderGarage } from './garage-panel.js';
 import { clear, h } from './dom.js';
 import { fileSafe, saveBlob } from './download.js';
 import { renderPicker } from './part-picker.js';
@@ -28,9 +31,12 @@ export function startApp(root) {
   /**
    * @type {{
    *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
-   *   selection: Map<string, Accessory>, images: Map<string, { name: string, flipV: boolean }>,
+   *   selection: Map<string, Accessory>,
+   *   images: Map<string, { name: string, flipV: boolean, blob?: Blob }>,
+   *   saved: import('../garage/record.js').TruckRecord[], confirming: string | null,
+   *   dealer: import('../catalog/dealer.js').DealerSetup[],
    *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
-   *   tab: 'acc' | 'tex' | 'layers', category: string, focus: string | null, pendingFocus: string | null,
+   *   tab: 'acc' | 'tex' | 'layers' | 'garage', category: string, focus: string | null, pendingFocus: string | null,
    *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
    *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
    *   guides: boolean, exporting: boolean, picker: string | null,
@@ -44,6 +50,9 @@ export function startApp(root) {
     chassisId: '',
     selection: new Map(),
     images: new Map(),
+    saved: [],
+    confirming: null,
+    dealer: [],
     model: null,
     buildId: 0,
     building: false,
@@ -435,6 +444,8 @@ export function startApp(root) {
             renderBody();
           },
         });
+      } else if (state.tab === 'garage') {
+        renderGarageTab();
       } else if (state.tab === 'tex') {
         renderSlots(
           bodyRoot,
@@ -490,12 +501,156 @@ export function startApp(root) {
       renderBody();
     }
 
+    // ---- saved and dealer trucks ---------------------------------------------------------
+    /** @param {string} truckId */
+    const truckName = (truckId) => state.trucks.find((t) => t.id === truckId)?.name ?? truckId;
+
+    function renderGarageTab() {
+      const config = state.config;
+      renderGarage(bodyRoot, {
+        saved: state.saved.map((r) => ({
+          id: r.id,
+          name: r.name,
+          detail: [truckName(r.truckId), ...r.images.map((i) => i.name)].join(' · '),
+        })),
+        dealer: state.dealer.map((d, i) => ({
+          title: T.dealerName(i + 1),
+          detail: [
+            config?.cabins.find((c) => c.id === d.cabinId)?.name ?? d.cabinId,
+            config?.chassis.find((c) => c.id === d.chassisId)?.name ?? d.chassisId,
+          ].join(' · '),
+        })),
+        suggestedName: truckName(state.truckId),
+        confirming: state.confirming,
+        busy: !config || state.building,
+        onSave: (name) => void saveTruck(crypto.randomUUID(), name.trim()),
+        onOverwrite: (id) => void saveTruck(id, state.saved.find((r) => r.id === id)?.name ?? ''),
+        onLoad: (id) => {
+          const record = state.saved.find((r) => r.id === id);
+          if (record) void openSetup(record, record.images);
+        },
+        onDelete: (id) => void removeTruck(id),
+        onDealer: (i) => void openSetup(state.dealer[i], null),
+        onExport: () => void exportBackup(),
+        onImport: (file) => void importBackup(file),
+      });
+    }
+
+    /** Run a storage job, then show the list as it is now. @param {() => Promise<unknown>} job */
+    async function withGarage(job) {
+      try {
+        await job();
+        state.saved = await listRecords();
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+      if (state.tab === 'garage') renderBody();
+    }
+
+    /** @param {string} id @param {string} name */
+    async function saveTruck(id, name) {
+      if (!state.config) return;
+      /** @type {import('../garage/record.js').TruckRecord} */
+      const record = {
+        id,
+        name: name || truckName(state.truckId),
+        truckId: state.truckId,
+        cabinId: state.cabinId,
+        chassisId: state.chassisId,
+        accessoryFiles: [...state.selection.values()].map((a) => a.file),
+        // only the images of textures the truck has now
+        images: (state.model?.slots ?? []).flatMap((slot) => {
+          const image = state.images.get(slot.id);
+          return image?.blob
+            ? [{ slot: slot.id, name: image.name, flipV: image.flipV, blob: image.blob }]
+            : [];
+        }),
+      };
+      await withGarage(async () => {
+        await putRecords([record]);
+        showError(T.saved(record.name));
+      });
+    }
+
+    /** Two clicks to delete: the first one only asks. @param {string} id */
+    async function removeTruck(id) {
+      if (state.confirming !== id) {
+        state.confirming = id;
+        return renderBody();
+      }
+      state.confirming = null;
+      await withGarage(() => deleteRecord(id));
+    }
+
+    async function exportBackup() {
+      try {
+        const json = await toBackup(await listRecords());
+        saveBlob(new Blob([json], { type: 'application/json' }), 'axion3d_mis_camiones.json');
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+    }
+
+    /** @param {File} file */
+    async function importBackup(file) {
+      await withGarage(async () => {
+        const records = await fromBackup(await file.text());
+        await putRecords(records);
+        showError(T.imported(records.length));
+      });
+    }
+
+    /**
+     * Put a saved or dealer truck on screen, with exactly its parts.
+     * @param {{ truckId: string, cabinId: string, chassisId: string, accessoryFiles: string[] }} setup
+     * @param {import('../garage/record.js').SavedImage[] | null} images replace the loaded ones; null keeps them
+     */
+    async function openSetup(setup, images) {
+      loading.hidden = false;
+      try {
+        const config = /** @type {TruckConfig} */ (await game.call('config', setup.truckId));
+        const { selection, missing } = resolveRecord(config, setup);
+        const decoded = await Promise.all(
+          (images ?? []).map(async (image) => ({ image, bmp: await decode(image.blob) })),
+        );
+        if (images) {
+          bitmaps.forEach((bmp) => bmp.close());
+          bitmaps.clear();
+          state.images.clear();
+          for (const { image, bmp } of decoded) {
+            bitmaps.set(image.slot, bmp);
+            state.images.set(image.slot, image);
+          }
+        }
+        if (setup.truckId !== state.truckId) await loadDealer(setup.truckId);
+        state.truckId = setup.truckId;
+        state.config = config;
+        state.cabinId = setup.cabinId;
+        state.chassisId = setup.chassisId;
+        mount(selection);
+        if (missing.length) showError(T.missingParts(missing.length));
+      } catch (e) {
+        loading.hidden = true;
+        showError(e instanceof Error ? e.message : T.genericError);
+      }
+    }
+
+    /** @param {string} truckId */
+    async function loadDealer(truckId) {
+      state.dealer = await game.call('dealer', truckId).catch(() => []);
+    }
+
+    /** @param {Blob} blob */
+    const decode = (blob) =>
+      createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+
     // ---- actions -------------------------------------------------------------------------
     /** @param {string} truckId */
     async function selectTruck(truckId) {
       state.truckId = truckId;
       loading.hidden = false;
       try {
+        await loadDealer(truckId);
         state.config = await game.call('config', truckId);
         const config = /** @type {TruckConfig} */ (state.config);
         state.chassisId = config.defaultChassisId ?? config.chassis[0]?.id ?? '';
@@ -510,7 +665,13 @@ export function startApp(root) {
 
     function resetAccessories() {
       const config = /** @type {TruckConfig} */ (state.config);
-      state.selection = defaultSetup(config, state.cabinId, state.chassisId);
+      mount(defaultSetup(config, state.cabinId, state.chassisId));
+    }
+
+    /** Show a new set of parts from scratch. @param {Map<string, Accessory>} selection */
+    function mount(selection) {
+      state.selection = selection;
+      state.confirming = null;
       state.notice = null;
       state.undo = null;
       state.focus = null;
@@ -748,15 +909,13 @@ export function startApp(root) {
       const problem = validateImage(file);
       if (problem) return showError(problem);
       try {
-        const bmp = await createImageBitmap(file, {
-          premultiplyAlpha: 'none',
-          colorSpaceConversion: 'none',
-        });
+        const bmp = await decode(file);
         bitmaps.get(slotId)?.close();
         bitmaps.set(slotId, bmp);
         state.images.set(slotId, {
           name: file.name,
           flipV: state.images.get(slotId)?.flipV ?? false,
+          blob: file,
         });
         viewer?.setSlotImage(slotId, bmp);
         renderPanels();
@@ -788,6 +947,7 @@ export function startApp(root) {
       if (e.key === 'Escape' && state.picker && stage.isConnected) closePicker();
     });
     renderSidebar();
+    void withGarage(async () => {});
     const first = state.trucks.find((t) => t.id === 'volvo.fh_2024') ?? state.trucks[0];
     if (first) await selectTruck(first.id);
   }

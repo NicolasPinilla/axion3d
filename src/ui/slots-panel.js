@@ -1,9 +1,7 @@
 import { slotLabel } from '../catalog/categories.js';
+import { IMAGE_TYPES as ACCEPTED, MAX_IMAGE_BYTES as MAX_BYTES } from '../garage/record.js';
 import { clear, h } from './dom.js';
 import { T } from './strings.js';
-
-const MAX_BYTES = 64 * 1024 * 1024;
-const ACCEPTED = ['image/png', 'image/jpeg', 'image/webp'];
 
 /**
  * Check a user file before decoding it: type and size.

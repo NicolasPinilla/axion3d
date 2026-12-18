@@ -1,3 +1,4 @@
+import { listDealerSetups } from '../catalog/dealer.js';
 import { loadLocale } from '../catalog/locale.js';
 import { loadTruckConfig } from '../catalog/truck-config.js';
 import { listTrucks } from '../catalog/trucks.js';
@@ -35,6 +36,8 @@ export class GameSession {
     this.trucks = trucks;
     /** @type {Map<string, import('../catalog/truck-config.js').TruckConfig>} */
     this.configs = new Map();
+    /** @type {Promise<import('../catalog/dealer.js').DealerSetup[]> | null} */
+    this.dealerSetups = null;
   }
 
   /**
@@ -70,6 +73,12 @@ export class GameSession {
       files.map((f) => ({ name: f.name, source: fromBlob(f.file) })),
       lang,
     );
+  }
+
+  /** Preconfigured dealer trucks of one model. @param {string} truckId */
+  async dealer(truckId) {
+    this.dealerSetups ??= listDealerSetups(this.vfs);
+    return (await this.dealerSetups).filter((s) => s.truckId === truckId);
   }
 
   /** @param {string} truckId */
