@@ -20,6 +20,11 @@ En construcción. Hecho: repo y herramientas (Fase 0), lector del juego (Fase 1)
 - Marcar puntos de referencia sobre el camión en 3D: salen numerados en la plantilla descargada.
 - Descargar plantillas UV planas (PNG o todas en un ZIP): una general con la cabina y las piezas que comparten su lienzo, y una por cada pieza aparte.
 
+## Notas y problemas conocidos
+
+- **Landing:** los camiones de la vista previa (fotogramas y videos de `public/landing/`) se grabaron desde el juego y algunos salen mal: cargaron texturas incorrectas o no cargaron modelos 3D completos. Hay que volver a grabarlos antes de darlos por buenos.
+- **Renault T:** el panel lateral (`lowcab`) puede verse gris sin la pintura de la cabina.
+
 ## Navegadores
 
 Chrome, Edge y Brave leen la carpeta del juego directamente. Firefox y Safari usan un respaldo con selector de carpeta.
