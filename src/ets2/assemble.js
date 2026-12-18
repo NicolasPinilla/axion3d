@@ -1,3 +1,4 @@
+import { mergeGeneral } from './general.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
 import { parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
 
@@ -20,6 +21,7 @@ export const DEFAULT_SLOT_SIZE = 4096;
  * @property {string} label
  * @property {number} width
  * @property {number} height
+ * @property {string[]} [parts] mount points sharing the texture (general slot only)
  *
  * @typedef {object} TruckModel
  * @property {ModelPiece[]} pieces
@@ -166,5 +168,5 @@ export async function assembleTruck(
     const host = [...rotationMatrix(locator.rotation), ...locator.position];
     await addModel(await loadModel(pmdPath), accessory.slot, accessory.name, host);
   }
-  return { pieces, slots, groups, missing };
+  return { pieces, slots: only ? slots : mergeGeneral(pieces, slots), groups, missing };
 }

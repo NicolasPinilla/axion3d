@@ -19,6 +19,7 @@ export const CATEGORIES = [
 /** Readable names for the mount points the game uses. */
 const LABELS = new Map(
   Object.entries({
+    general: 'General',
     cab: 'Cabina',
     chassis: 'Chasis',
     f_bumper: 'Parachoques delantero',

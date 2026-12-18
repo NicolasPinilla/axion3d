@@ -111,7 +111,10 @@ export function renderSlots(root, slots, state, actions, options) {
     });
     const row = h(
       'div',
-      { class: `slot-row${options.focus === slot.id ? ' focus' : ''}`, 'data-slot': slot.id },
+      {
+        class: `slot-row${options.focus && (slot.parts ?? [slot.id]).includes(options.focus) ? ' focus' : ''}`,
+        'data-slot': slot.id,
+      },
       h(
         'div',
         { class: 'slot-title' },
@@ -121,6 +124,9 @@ export function renderSlots(root, slots, state, actions, options) {
           { class: 'hint' },
           [slot.label, current ? current.name : `${slot.width}×${slot.height}`].join(' · '),
         ),
+        slot.parts && slot.parts.length > 1
+          ? h('span', { class: 'hint' }, T.includes(slot.parts.map(slotLabel)))
+          : null,
       ),
       h(
         'div',

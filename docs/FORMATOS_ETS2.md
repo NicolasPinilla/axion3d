@@ -65,6 +65,8 @@ Cabecera 112 bytes: `0x15 'gmP'`, `piece_count, part_count, bone_count, weight_w
 - Verificado dibujando el set 1 de la carrocería: coincide con la plantilla oficial (dos islas laterales, panel frontal, trasero y techo).
 - Validación recomendada por slot: dibujar las islas UV del modelo sobre la plantilla oficial del slot; deben coincidir.
 
+- La mayoría de piezas usa la misma textura que la cabina, en las zonas libres de su mapa. Se unen en la textura `general` las que pisan como máximo un 8 % de la cabina (`src/ets2/general.js`); el resto conserva la suya.
+
 ## 6. Coordenadas y ganchos
 
 - `x` derecha (lado izquierdo del camión = x negativo), `y` arriba, **adelante = −z**.

@@ -16,7 +16,7 @@ En construcción. Hecho: repo y herramientas (Fase 0), lector del juego (Fase 1)
 - Elegir camión, cabina, chasis y accesorios, cada accesorio con su propia textura.
 - Cargar imágenes PNG, JPG o WebP por archivo o arrastrando, con cuadrícula UV A1–H8 y lectura del píxel donde haces clic.
 - Guardar tus skins en una biblioteca personal local (no se sube nada).
-- Descargar plantillas UV planas por slot (PNG) o todas en un ZIP.
+- Descargar plantillas UV planas (PNG o todas en un ZIP): una general con la cabina y las piezas que comparten su lienzo, y una por cada pieza aparte.
 
 ## Navegadores
 
