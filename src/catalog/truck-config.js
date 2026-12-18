@@ -24,11 +24,15 @@ import { TRUCK_ROOT } from './trucks.js';
  */
 
 /**
+ * @typedef {Part & { model: string, extModel?: string }} Interior
+ *
  * @typedef {object} TruckConfig
  * @property {string} id
  * @property {string} unit
  * @property {Cabin[]} cabins
  * @property {Chassis[]} chassis
+ * @property {Interior[]} interiors
+ * @property {Record<string, string>} fallback part kind -> file the truck is sold with ("f_tire" -> "1.sii")
  * @property {Map<string, Accessory[]>} accessoriesBySlot mount point -> alternatives
  * @property {Map<string, Accessory>} accessoryByFile
  * @property {string[]} defaults .sii paths of accessories every setup starts from
@@ -109,6 +113,18 @@ export async function loadTruckConfig(vfs, locale, truckId) {
   const cabins = await readParts('cabin', 'accessory_cabin_data');
   const chassis = await readParts('chassis', 'accessory_chassis_data');
 
+  /** @type {Interior[]} */
+  const interiors = [];
+  for (const f of (await vfs.list(`${root}/interior`))?.files ?? []) {
+    if (!f.endsWith('.sii')) continue;
+    const file = `${root}/interior/${f}`;
+    const u = await unitOf(file, (t) => t === 'accessory_interior_data');
+    const model = text(u?.props.model);
+    if (!u || !model) continue;
+    const ext = text(u.props.ext_model);
+    interiors.push({ ...part(file, u), model: clean(model), ...(ext && { extModel: clean(ext) }) });
+  }
+
   /** @type {Map<string, Accessory[]>} */
   const accessoriesBySlot = new Map();
   /** @type {Map<string, Accessory>} */
@@ -146,6 +162,8 @@ export async function loadTruckConfig(vfs, locale, truckId) {
     unit: data?.name ?? `vehicle.${truckId}`,
     cabins,
     chassis,
+    interiors,
+    fallback,
     accessoriesBySlot,
     accessoryByFile,
     defaults: list(data?.props.defaults).map(clean),

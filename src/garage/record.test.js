@@ -8,6 +8,18 @@ const record = () => ({
   cabinId: 'high',
   chassisId: '4x2',
   accessoryFiles: ['acc/m1.sii', 'acc/gone.sii'],
+  markers: [
+    {
+      n: 2,
+      label: 'logo',
+      group: 'cab',
+      key: 'renault.t|cab|high',
+      u: 0.25,
+      v: 0.5,
+      position: [1, 2, 3],
+      normal: [0, 0, -1],
+    },
+  ],
   images: [
     {
       slot: 'general',
@@ -54,6 +66,19 @@ describe('backup', () => {
     await expect(
       fromBackup('{"app":"axion3d","version":1,"trucks":[{"name":"x"}]}'),
     ).rejects.toThrow(/respaldo/);
+  });
+
+  it('accepts backups made before there were reference points', async () => {
+    const old = JSON.parse(await toBackup([record()]));
+    delete old.trucks[0].markers;
+    const [back] = await fromBackup(JSON.stringify(old));
+    expect(back.markers).toEqual([]);
+  });
+
+  it('rejects a reference point with a position that is not numbers', async () => {
+    const bad = record();
+    bad.markers[0].position = /** @type {any} */ (['a', 2, 3]);
+    await expect(fromBackup(await toBackup([bad]))).rejects.toThrow(/respaldo/);
   });
 
   it('rejects an image that is not PNG, JPG or WebP', async () => {

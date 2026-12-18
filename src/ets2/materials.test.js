@@ -28,14 +28,23 @@ describe('parseMat', () => {
     expect(parseMat(text)).toEqual({
       effect: 'eut2.truckpaint.tsnmapuv.rfx',
       sources: ['/material/truck/paint_base.tobj', '/material/x/detail.tobj'],
+      diffuse: null,
     });
-    expect(parseMat('nothing here')).toEqual({ effect: '', sources: [] });
+    expect(parseMat('nothing here')).toEqual({ effect: '', sources: [], diffuse: null });
+  });
+});
+
+describe('parseMat diffuse', () => {
+  it('reads the diffuse color', () => {
+    expect(parseMat('effect : "x" {\n diffuse : { 0.5 , 0.25 , 1.000000 }\n}').diffuse).toEqual([
+      0.5, 0.25, 1,
+    ]);
   });
 });
 
 describe('classifyMaterial', () => {
   /** @param {string} effect @param {string[]} [sources] */
-  const c = (effect, sources = []) => classifyMaterial({ effect, sources });
+  const c = (effect, sources = []) => classifyMaterial({ effect, sources, diffuse: null });
 
   it('marks truckpaint effects as paintable', () => {
     expect(c('eut2.truckpaint.tsnmapuv.rfx')).toMatchObject({ paintable: true, skip: false });
@@ -61,5 +70,24 @@ describe('classifyMaterial', () => {
       skip: false,
       color: '#777777',
     });
+  });
+
+  it('shows own textures and leaves the shared tiling ones to the color approximation', () => {
+    expect(c('eut2.dif.rfx', ['/vehicle/truck/x/detail_c.tobj']).map).toBe(
+      '/vehicle/truck/x/detail_c.tobj',
+    );
+    expect(c('eut2.dif.rfx', ['/vehicle/share/textures/plastic/plastic_base.tobj']).map).toBeNull();
+    expect(c('eut2.truckpaint.rfx', ['/vehicle/truck/x/paint.tobj']).map).toBeNull();
+  });
+
+  it('knows light panels, cutouts and bare metal', () => {
+    expect(c('eut2.dif.lum.spec.lvcol.rfx', ['/m/lights.tobj']).glow).toBe(true);
+    expect(c('eut2.dif.spec.weight.add.env.rfx', ['/m/a.tobj']).glow).toBe(false);
+    expect(c('eut2.dif.alpha.rfx', ['/m/a.tobj']).cutout).toBe(true);
+    expect(c('eut2.dif.rfx', ['/m/alu_brushed.tobj']).metal).toBe(true);
+  });
+
+  it('does not draw materials with no effect', () => {
+    expect(c('eut2.none.rfx').skip).toBe(true);
   });
 });

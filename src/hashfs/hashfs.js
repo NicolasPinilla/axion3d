@@ -1,8 +1,12 @@
 import { cityHashPath } from './cityhash.js';
+import { gdeflate } from './gdeflate.js';
 
 const HEADER_SIZE = 44;
 const TYPE_FILE = 0x80;
 const TYPE_DIR = 0x81;
+const TYPE_IMAGE = 1;
+const TYPE_MIP_FIRST = 0x82;
+const TYPE_MIP_TAIL = 0x84;
 
 /**
  * zlib inflate using the platform's DecompressionStream ('deflate' is the zlib format).
@@ -30,13 +34,15 @@ export class HashFS {
    * @param {BigUint64Array} hashes entry hashes, ascending
    * @param {Uint32Array} metaIndex metadata slot of each entry
    * @param {DataView} meta decompressed metadata table
+   * @param {Uint16Array} chunks how many metadata chunks each entry has
    */
-  constructor(name, source, hashes, metaIndex, meta) {
+  constructor(name, source, hashes, metaIndex, meta, chunks) {
     this.name = name;
     this.source = source;
     this.hashes = hashes;
     this.metaIndex = metaIndex;
     this.meta = meta;
+    this.chunks = chunks;
   }
 
   /**
@@ -69,10 +75,12 @@ export class HashFS {
     const edv = new DataView(entries.buffer, entries.byteOffset, entries.byteLength);
     const hashes = new BigUint64Array(entryCount);
     const metaIndex = new Uint32Array(entryCount);
+    const chunks = new Uint16Array(entryCount);
     let sorted = true;
     for (let i = 0; i < entryCount; i++) {
       hashes[i] = edv.getBigUint64(i * 16, true);
       metaIndex[i] = edv.getUint32(i * 16 + 8, true);
+      chunks[i] = edv.getUint16(i * 16 + 12, true);
       if (i > 0 && hashes[i] < hashes[i - 1]) sorted = false;
     }
     if (!sorted) {
@@ -81,15 +89,18 @@ export class HashFS {
       );
       const h2 = new BigUint64Array(entryCount);
       const m2 = new Uint32Array(entryCount);
+      const c2 = new Uint16Array(entryCount);
       order.forEach((from, to) => {
         h2[to] = hashes[from];
         m2[to] = metaIndex[from];
+        c2[to] = chunks[from];
       });
       hashes.set(h2);
       metaIndex.set(m2);
+      chunks.set(c2);
     }
     const meta = new DataView(metaBytes.buffer, metaBytes.byteOffset, metaBytes.byteLength);
-    return new HashFS(name, source, hashes, metaIndex, meta);
+    return new HashFS(name, source, hashes, metaIndex, meta, chunks);
   }
 
   get entryCount() {
@@ -139,6 +150,46 @@ export class HashFS {
     const storedSize = cs & 0x0fffffff;
     const data = await this.source.read(offset * 16, storedSize);
     return cs >>> 28 !== 0 && storedSize !== size ? inflate(data) : data;
+  }
+
+  /**
+   * A texture (`.tobj` entry): size, pixel format and the bytes of its largest level. The game
+   * stores these as image entries with GDeflate compressed levels, not as plain files.
+   * @param {string} path
+   * @returns {Promise<{ width: number, height: number, format: number, mips: number, data: Uint8Array } | null>}
+   */
+  async readTexture(path) {
+    const pos = this.#find(path);
+    if (pos === -1) return null;
+    const first = this.metaIndex[pos];
+    /** @type {{ type: number, at: number }[]} */
+    const chunks = [];
+    for (let k = 0; k < this.chunks[pos]; k++) {
+      const header = this.meta.getUint32((first + k) * 4, true);
+      chunks.push({ type: header >>> 24, at: (header & 0xffffff) * 4 });
+    }
+    const image = chunks.find((c) => c.type === TYPE_IMAGE);
+    if (!image) throw new Error(`${this.name}: ${path} no es una textura`);
+    const size = this.meta.getUint32(image.at, true);
+    const info = this.meta.getUint32(image.at + 4, true);
+    // the largest level comes first: its own chunk for big textures, the start of the tail otherwise
+    const level = chunks.find((c) => c.type >= TYPE_MIP_FIRST && c.type <= TYPE_MIP_TAIL);
+    if (!level) throw new Error(`${this.name}: ${path} no tiene datos`);
+    const stored = this.meta.getUint32(level.at, true);
+    const full = this.meta.getUint32(level.at + 4, true) & 0x0fffffff;
+    const offset = this.meta.getUint32(level.at + 12, true);
+    const raw = await this.source.read(offset * 16, stored & 0x0fffffff);
+    const method = stored >>> 28;
+    let data = raw;
+    if (method === 3) data = gdeflate(raw);
+    else if (method !== 0 && raw.length !== full) data = await inflate(raw);
+    return {
+      width: (size & 0xffff) + 1,
+      height: (size >>> 16) + 1,
+      format: (info >>> 4) & 0xff,
+      mips: (info & 15) + 1,
+      data,
+    };
   }
 
   /**

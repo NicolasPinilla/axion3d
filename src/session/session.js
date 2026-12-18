@@ -1,8 +1,10 @@
 import { listDealerSetups } from '../catalog/dealer.js';
 import { loadLocale } from '../catalog/locale.js';
 import { loadTruckConfig } from '../catalog/truck-config.js';
+import { listPaintJobs } from '../catalog/paintjobs.js';
 import { listTrucks } from '../catalog/trucks.js';
-import { assembleTruck } from '../ets2/assemble.js';
+import { decodeTexture, splitFaces } from '../ets2/bcn.js';
+import { assembleScene, assembleTruck } from '../ets2/assemble.js';
 import { HashFS } from '../hashfs/hashfs.js';
 import { fromBlob } from '../io/source.js';
 import { mountOrder } from '../vfs/mount-order.js';
@@ -38,6 +40,8 @@ export class GameSession {
     this.configs = new Map();
     /** @type {Promise<import('../catalog/dealer.js').DealerSetup[]> | null} */
     this.dealerSetups = null;
+    /** @type {Map<string, Promise<import('../catalog/paintjobs.js').PaintJob[]>>} */
+    this.paintJobs = new Map();
   }
 
   /**
@@ -79,6 +83,40 @@ export class GameSession {
   async dealer(truckId) {
     this.dealerSetups ??= listDealerSetups(this.vfs);
     return (await this.dealerSetups).filter((s) => s.truckId === truckId);
+  }
+
+  /** Every paint job of one truck model. @param {string} truckId */
+  paintJobsOf(truckId) {
+    let jobs = this.paintJobs.get(truckId);
+    if (!jobs) this.paintJobs.set(truckId, (jobs = listPaintJobs(this.vfs, this.locale, truckId)));
+    return jobs;
+  }
+
+  /** The game's own workshop, as pieces to draw around the truck. */
+  async workshop() {
+    return assembleScene(this.vfs, 'model/ui/garage/desktop_garage.pmd');
+  }
+
+  /**
+   * A texture of the game as RGBA pixels (paint masks, materials of the workshop).
+   * @param {string} path
+   */
+  async texture(path) {
+    const texture = await this.vfs.readTexture(path.replace(/^\//, ''));
+    if (!texture) throw new Error(`Falta la textura ${path}`);
+    return { width: texture.width, height: texture.height, rgba: decodeTexture(texture) };
+  }
+
+  /**
+   * The six faces of a cube texture of the game (the reflections of its studios), as RGBA pixels
+   * in the usual order: +X, -X, +Y, -Y, +Z, -Z.
+   * @param {string} path
+   */
+  async cubemap(path) {
+    const texture = await this.vfs.readTexture(path.replace(/^\//, ''));
+    if (!texture) throw new Error(`Falta la textura ${path}`);
+    const faces = splitFaces(texture);
+    return { size: texture.width, faces: faces.map((data) => decodeTexture({ ...texture, data })) };
   }
 
   /** @param {string} truckId */

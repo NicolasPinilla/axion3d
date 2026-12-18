@@ -55,6 +55,15 @@ export class Vfs {
   }
 
   /**
+   * @param {string} path a `.tobj` path
+   * @returns {Promise<{ width: number, height: number, format: number, mips: number, data: Uint8Array } | null>}
+   */
+  async readTexture(path) {
+    const i = this.#winner(path);
+    return i === -1 ? null : this.archives[i].readTexture(path);
+  }
+
+  /**
    * @param {string} path
    * @returns {Promise<string | null>}
    */
