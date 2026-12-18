@@ -15,6 +15,7 @@
  * @property {string} chassisId
  * @property {string[]} accessoryFiles
  * @property {SavedImage[]} images
+ * @property {import('../viewer/markers.js').Marker[]} [markers] missing in older saves
  */
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -74,6 +75,31 @@ const text = (v) => {
   return v;
 };
 
+/** @param {unknown} v */
+const number = (v) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw invalid();
+  return v;
+};
+/** @param {any} v */
+const vector = (v) => {
+  if (!Array.isArray(v) || v.length !== 3) throw invalid();
+  return v.map(number);
+};
+
+/** @param {any} m @returns {import('../viewer/markers.js').Marker} */
+function readMarker(m) {
+  return {
+    n: number(m?.n),
+    label: typeof m.label === 'string' ? m.label.slice(0, 40) : '',
+    group: text(m.group),
+    key: text(m.key),
+    u: number(m.u),
+    v: number(m.v),
+    position: vector(m.position),
+    normal: vector(m.normal),
+  };
+}
+
 /** @param {any} image @returns {SavedImage} */
 function readImage(image) {
   const type = text(image?.type);
@@ -105,6 +131,7 @@ export async function fromBackup(json) {
       chassisId: text(t.chassisId),
       accessoryFiles: t.accessoryFiles.map(text),
       images: t.images.map(readImage),
+      markers: (t.markers ?? []).map(readMarker),
     }));
   } catch {
     throw invalid();

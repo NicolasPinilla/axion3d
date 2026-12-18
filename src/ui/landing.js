@@ -8,16 +8,22 @@ import {
   saveHandle,
   supportsDirectoryPicker,
 } from '../gamefs/pick.js';
+import { landingView } from '../landing/view.js';
 import { clear, h } from './dom.js';
 import { T } from './strings.js';
 
+/** Stops the motion of the landing page that is on screen. */
+let stop = () => {};
+
 /**
- * First screen: choose the game folder.
+ * First screen: the landing page, from which the game folder is chosen.
  * @param {HTMLElement} root
  * @param {(files: import('../gamefs/pick.js').GameFiles) => Promise<void>} onFiles
  * @param {string} [error]
  */
 export async function showLanding(root, onFiles, error) {
+  const saved = supportsDirectoryPicker() ? await loadHandle().catch(() => undefined) : undefined;
+  stop();
   clear(root);
   const status = h('p', { class: 'error', role: 'alert' }, error ?? '');
   /** @param {() => Promise<void>} job */
@@ -30,104 +36,64 @@ export async function showLanding(root, onFiles, error) {
       status.textContent = e instanceof Error ? e.message : T.genericError;
     }
   };
+  /** @param {import('../gamefs/pick.js').GameFiles} files */
+  const open = async (files) => {
+    stop();
+    stop = () => {};
+    await onFiles(files);
+  };
 
-  const buttons = h('div', { class: 'actions' });
-  const saved = supportsDirectoryPicker() ? await loadHandle().catch(() => undefined) : undefined;
-  if (saved) {
-    buttons.append(
-      h(
-        'button',
-        {
-          class: 'btn primary',
-          onClick: guard(async () => {
-            if (!(await hasReadPermission(saved, true))) throw new Error(T.permissionDenied);
-            await onFiles(await filesFromHandle(saved));
-          }),
-        },
-        T.reuseButton(saved.name),
-      ),
-      h(
-        'button',
-        {
-          class: 'btn ghost',
-          onClick: guard(async () => {
-            await forgetHandle();
-            await showLanding(root, onFiles);
-          }),
-        },
-        T.forget,
-      ),
-    );
-  }
-  if (supportsDirectoryPicker()) {
-    buttons.append(
-      h(
-        'button',
-        {
-          class: saved ? 'btn' : 'btn primary',
-          onClick: guard(async () => {
-            const { files, handle } = await pickFolder();
-            await saveHandle(handle).catch(() => {});
-            await onFiles(files);
-          }),
-        },
-        T.pickButton,
-      ),
-    );
-  }
+  const openSaved = saved
+    ? guard(async () => {
+        if (!(await hasReadPermission(saved, true))) throw new Error(T.permissionDenied);
+        await open(await filesFromHandle(saved));
+      })
+    : null;
+  const pick = guard(async () => {
+    const { files, handle } = await pickFolder();
+    await saveHandle(handle).catch(() => {});
+    await open(files);
+  });
   const input = /** @type {HTMLInputElement} */ (
     h('input', { type: 'file', webkitdirectory: true, hidden: true, id: 'folder-input' })
   );
   input.addEventListener(
     'change',
     guard(async () => {
-      if (input.files?.length) await onFiles(filesFromInput(input.files));
+      if (input.files?.length) await open(filesFromInput(input.files));
     }),
   );
-  buttons.append(
-    input,
-    h(
-      'button',
-      {
-        class: supportsDirectoryPicker() ? 'btn ghost' : 'btn primary',
-        onClick: () => input.click(),
-      },
-      T.pickFallback,
-    ),
-  );
+  const openMain = openSaved ?? (supportsDirectoryPicker() ? pick : () => input.click());
 
-  root.append(
+  const actions = () =>
     h(
-      'main',
-      { class: 'landing' },
+      'div',
+      { class: 'lp-actions' },
       h(
-        'header',
-        { class: 'hero' },
-        h(
-          'div',
-          { class: 'hero-row' },
-          h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
-          h(
-            'div',
-            { class: 'hero-text' },
-            h('h1', { class: 'sr-only' }, T.appName),
-            h('img', { class: 'wordmark', src: '/brand/wordmark.png', alt: T.appName }),
-            h('img', { class: 'byline', src: '/brand/byline.png', alt: 'by Nexolabs' }),
-          ),
-        ),
-        h('p', { class: 'tagline' }, T.tagline),
+        'button',
+        { class: 'lp-btn primary', onClick: openMain },
+        saved ? T.reuseButton(saved.name) : T.pickButton,
       ),
-      h(
-        'section',
-        { class: 'card' },
-        h('h2', {}, T.pickTitle),
-        h('p', {}, T.pickHelp),
-        h('p', { class: 'hint' }, T.pickPath),
-        buttons,
-        status,
-      ),
-      h('p', { class: 'hint' }, T.browserNote),
-      h('p', { class: 'legal' }, T.legal),
-    ),
-  );
+      saved ? h('button', { class: 'lp-btn', onClick: pick }, T.pickButton) : null,
+      saved
+        ? h(
+            'button',
+            {
+              class: 'lp-link',
+              onClick: guard(async () => {
+                await forgetHandle();
+                await showLanding(root, onFiles);
+              }),
+            },
+            T.forget,
+          )
+        : null,
+      supportsDirectoryPicker()
+        ? h('button', { class: 'lp-link', onClick: () => input.click() }, T.pickFallback)
+        : null,
+    );
+
+  const view = landingView({ actions, status, onNavOpen: () => void openMain() });
+  root.append(view.element, input);
+  stop = view.mount();
 }

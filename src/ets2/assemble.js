@@ -1,6 +1,8 @@
+import { loadSii } from '../sii/sii.js';
 import { mergeGeneral } from './general.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
 import { parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
+import { windOutward } from './winding.js';
 
 /** Template size used for every texture slot until the user loads an image. */
 export const DEFAULT_SLOT_SIZE = 4096;
@@ -15,6 +17,12 @@ export const DEFAULT_SLOT_SIZE = 4096;
  * @property {Uint16Array} indices
  * @property {string} color approximate color when not paintable
  * @property {number} opacity
+ * @property {string | null} map game texture (.tobj) drawn on a non-paintable piece
+ * @property {Float32Array | null} mapUv texture coordinates for `map`
+ * @property {boolean} cutout the texture's alpha cuts the shape out
+ * @property {boolean} glow light-emitting surface
+ * @property {boolean} metal bare metal
+ * @property {number[] | null} tint diffuse color that multiplies `map`
  *
  * @typedef {object} TextureSlot
  * @property {string} id
@@ -66,6 +74,19 @@ function transform(src, host) {
 /** Same as `transform` but without translation, for normals. @param {Float32Array} src @param {number[] | null} host */
 function rotate(src, host) {
   return host ? transform(src, [...host.slice(0, 9), 0, 0, 0]) : src;
+}
+
+/** Bounding box [min, max] of some pieces, null when there are none. @param {ModelPiece[]} list */
+function boxOf(list) {
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  for (const { positions } of list)
+    for (let i = 0; i < positions.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        min[k] = Math.min(min[k], positions[i + k]);
+        max[k] = Math.max(max[k], positions[i + k]);
+      }
+  return Number.isFinite(min[0]) ? [min, max] : null;
 }
 
 /**
@@ -121,10 +142,11 @@ export async function assembleTruck(
    * @param {string} group
    * @param {string} label
    * @param {number[] | null} host
+   * @param {boolean} [fixed] never takes the user's paint (wheels, interior)
    */
-  async function addModel(model, group, label, host) {
+  async function addModel(model, group, label, host, fixed = false) {
     if (only && group !== only) return;
-    groups.push({ id: group, label });
+    if (!groups.some((g) => g.id === group)) groups.push({ id: group, label });
     for (const piece of visiblePieces(model.pmg)) {
       if (piece.vertexCount === 0) continue;
       const matPath = model.materials[piece.material];
@@ -132,19 +154,27 @@ export async function assembleTruck(
       if (look.skip) continue;
       const geo = pieceGeometry(model.pmg, piece);
       const sets = geo.uvSets.length;
-      const paintUv = look.paintable && sets > 0 ? geo.uvSets[sets >= 3 ? 1 : 0] : null;
+      const paintUv = look.paintable && !fixed && sets > 0 ? geo.uvSets[sets >= 3 ? 1 : 0] : null;
       if (paintUv && !slots.some((s) => s.id === group)) {
         slots.push({ id: group, label, width: DEFAULT_SLOT_SIZE, height: DEFAULT_SLOT_SIZE });
       }
+      const positions = transform(geo.positions, host);
+      const normals = rotate(geo.normals ?? new Float32Array(geo.positions.length), host);
       pieces.push({
         group,
         paintSlot: paintUv ? group : null,
-        positions: transform(geo.positions, host),
-        normals: rotate(geo.normals ?? new Float32Array(geo.positions.length), host),
+        positions,
+        normals,
         uvs: paintUv,
-        indices: geo.indices,
+        indices: windOutward(positions, normals, geo.indices),
         color: look.color,
         opacity: look.opacity,
+        map: paintUv ? null : look.map,
+        mapUv: !paintUv && look.map ? (geo.uvSets[0] ?? null) : null,
+        cutout: look.cutout,
+        glow: look.glow,
+        metal: look.metal,
+        tint: paintUv ? null : look.tint,
       });
     }
   }
@@ -154,6 +184,8 @@ export async function assembleTruck(
   await addModel(cabinModel, 'cab', cabin.name, null);
   await addModel(chassisModel, 'chassis', chassis.name, null);
 
+  /** @param {{ suitableFor: string[] }} part */
+  const fits = (part) => !part.suitableFor.length || part.suitableFor.includes(cabin.unit);
   const locators = [...visibleLocators(cabinModel.pmg), ...visibleLocators(chassisModel.pmg)];
   /** @type {string[]} */
   const missing = [];
@@ -168,5 +200,130 @@ export async function assembleTruck(
     const host = [...rotationMatrix(locator.rotation), ...locator.position];
     await addModel(await loadModel(pmdPath), accessory.slot, accessory.name, host);
   }
-  return { pieces, slots: only ? slots : mergeGeneral(pieces, slots), groups, missing };
+
+  // wheels: tire, rim parts and nuts of the setup the truck is sold with, on every wheel locator
+  if (!only || only === 'wheels') {
+    /** @type {Map<string, Awaited<ReturnType<typeof loadModel>>[]>} */
+    const wheelParts = new Map([
+      ['f', []],
+      ['r', []],
+    ]);
+    for (const [kind, file] of Object.entries(config.fallback)) {
+      const side = /^([fr])_(tire|wheel|rim|disc|hub|nuts|cover)$/.exec(kind)?.[1];
+      if (!side) continue;
+      const path = `def/vehicle/${kind}/${file}`;
+      try {
+        const unit = (await loadSii((p) => vfs.readText(p), path))[0];
+        const model = typeof unit?.props.model === 'string' ? unit.props.model : '';
+        if (model) wheelParts.get(side)?.push(await loadModel(model.replace(/^\//, '')));
+      } catch {
+        // a wheel part the game lacks is left out
+      }
+    }
+    for (const locator of locators) {
+      const side = /^wheel_([fr])_/.exec(locator.name)?.[1];
+      if (!side) continue;
+      const host = [...rotationMatrix(locator.rotation), ...locator.position];
+      for (const model of wheelParts.get(side) ?? [])
+        await addModel(model, 'wheels', 'Ruedas', host, true);
+    }
+  }
+  // right-hand drive interiors are mirrored: take them only for a cabin built that way
+  const rightHand = cabin.variant === 'cabin_uk';
+  const sameSide = (/** @type {import('../catalog/truck-config.js').Interior} */ i) =>
+    /_uk\b|\/uk\//.test(`${i.file} ${i.model}`) === rightHand;
+  const interior =
+    config.interiors.find(
+      (i) => i.file.endsWith(`/${config.fallback.interior}`) && fits(i) && sameSide(i),
+    ) ??
+    config.interiors.find((i) => fits(i) && sameSide(i)) ??
+    config.interiors.find(fits);
+  if (interior && (!only || only === 'interior')) {
+    // only the inside: the shell the game keeps for it (`extModel`) is a second cabin that clips the real one
+    for (const path of [interior.model]) {
+      try {
+        const model = await loadModel(path);
+        // the model of the interior has its own origin: the cabin names the spot it hangs on, and
+        // without one the steering wheel of both is made to coincide
+        let host = null;
+        if (path === interior.model) {
+          const spot = visibleLocators(cabinModel.pmg).find((l) => l.name === 'interior');
+          const own = visibleLocators(model.pmg).find((l) => l.name === 'steering_w');
+          const cab = visibleLocators(cabinModel.pmg).find((l) => l.name === 'swheel');
+          if (spot) host = [...rotationMatrix(spot.rotation), ...spot.position];
+          else if (own && cab)
+            host = [1, 0, 0, 0, 1, 0, 0, 0, 1, ...cab.position.map((v, i) => v - own.position[i])];
+        }
+        await addModel(model, 'interior', 'Interior', host, true);
+      } catch {
+        // the interior is optional
+      }
+    }
+  }
+  // a piece of the interior whose middle lies outside the cabin does not belong in it
+  const shell = boxOf(pieces.filter((p) => p.group === 'cab'));
+  const kept = shell
+    ? pieces.filter((p) => {
+        if (p.group !== 'interior') return true;
+        const c = boxOf([p]);
+        return (
+          !c ||
+          [0, 1, 2].every(
+            (k) =>
+              (c[0][k] + c[1][k]) / 2 > shell[0][k] - 0.05 &&
+              (c[0][k] + c[1][k]) / 2 < shell[1][k] + 0.05,
+          )
+        );
+      })
+    : pieces;
+  return { pieces: kept, slots: only ? slots : mergeGeneral(kept, slots), groups, missing };
+}
+
+/**
+ * A fixed scene of the game made of one model, such as the workshop the truck is shown in.
+ * @param {import('../vfs/vfs.js').Vfs} vfs
+ * @param {string} pmdPath
+ * @returns {Promise<ModelPiece[]>}
+ */
+export async function assembleScene(vfs, pmdPath) {
+  const path = pmdPath.replace(/^\//, '');
+  const pmgBytes = await vfs.read(path.replace(/\.pmd$/, '.pmg'));
+  const pmdBytes = await vfs.read(path);
+  if (!pmgBytes || !pmdBytes) throw new Error(`Falta el modelo ${pmdPath}`);
+  const pmg = parsePmg(pmgBytes);
+  const materials = parsePmdMaterials(pmdBytes);
+  /** @type {Map<string, import('./materials.js').MatInfo | null>} */
+  const known = new Map();
+  /** @type {ModelPiece[]} */
+  const pieces = [];
+  for (const piece of visiblePieces(pmg)) {
+    if (piece.vertexCount === 0) continue;
+    const matPath = materials[piece.material];
+    if (matPath && !known.has(matPath)) {
+      const text = await vfs.readText(matPath.replace(/^\//, ''));
+      known.set(matPath, text === null ? null : parseMat(text));
+    }
+    const look = classifyMaterial(matPath ? (known.get(matPath) ?? null) : null);
+    if (look.skip) continue;
+    const geo = pieceGeometry(pmg, piece);
+    const positions = geo.positions;
+    const normals = geo.normals ?? new Float32Array(positions.length);
+    pieces.push({
+      group: 'workshop',
+      paintSlot: null,
+      positions,
+      normals,
+      uvs: null,
+      indices: windOutward(positions, normals, geo.indices),
+      color: look.color,
+      opacity: look.opacity,
+      map: look.map,
+      mapUv: look.map ? (geo.uvSets[0] ?? null) : null,
+      cutout: look.cutout,
+      glow: look.glow,
+      metal: look.metal,
+      tint: look.tint,
+    });
+  }
+  return pieces;
 }

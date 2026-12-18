@@ -23,7 +23,7 @@ export function parsePmdMaterials(bytes) {
 }
 
 /**
- * @typedef {{ effect: string, sources: string[] }} MatInfo
+ * @typedef {{ effect: string, sources: string[], diffuse: number[] | null }} MatInfo
  */
 
 /**
@@ -34,7 +34,10 @@ export function parsePmdMaterials(bytes) {
 export function parseMat(text) {
   const effect = /effect\s*:\s*"([^"]+)"/.exec(text)?.[1] ?? '';
   const sources = [...text.matchAll(/source\s*:\s*"([^"]+)"/g)].map((m) => m[1]);
-  return { effect, sources };
+  const diffuse = /diffuse\s*:\s*\{\s*([\d.eE+-]+)\s*,\s*([\d.eE+-]+)\s*,\s*([\d.eE+-]+)/.exec(
+    text,
+  );
+  return { effect, sources, diffuse: diffuse ? diffuse.slice(1, 4).map(Number) : null };
 }
 
 /**
@@ -43,6 +46,11 @@ export function parseMat(text) {
  * @property {boolean} skip not drawn (shadow helpers, overlays)
  * @property {string} color approximate color for non-paintable pieces
  * @property {number} opacity
+ * @property {string | null} map base texture of the material, when it can be shown as is
+ * @property {boolean} cutout the texture's alpha cuts the shape out (foliage, grilles, decals)
+ * @property {boolean} glow light-emitting surface (lamps, light panels): added to what is behind
+ * @property {boolean} metal bare metal, shiny
+ * @property {number[] | null} tint diffuse color that multiplies the texture
  */
 
 /**
@@ -52,10 +60,21 @@ export function parseMat(text) {
  * @returns {MaterialLook}
  */
 export function classifyMaterial(mat) {
-  if (!mat) return { paintable: false, skip: false, color: '#777777', opacity: 1 };
+  if (!mat)
+    return {
+      paintable: false,
+      skip: false,
+      color: '#777777',
+      opacity: 1,
+      map: null,
+      cutout: false,
+      glow: false,
+      metal: false,
+      tint: null,
+    };
   const { effect } = mat;
   const s = mat.sources.join(' ');
-  const skip = /shadowonly|fakeshadow|\.over\b/.test(effect);
+  const skip = /shadowonly|fakeshadow|\.over\b|\.none\./.test(effect);
   const paintable = effect.includes('truckpaint');
   /** @type {[string, number]} */
   let [color, opacity] = ['#777777', 1];
@@ -68,5 +87,23 @@ export function classifyMaterial(mat) {
   else if (s.includes('chassis_base')) color = '#3b3d42';
   else if (s.includes('detail')) color = '#6e7178';
   else if (s.includes('jost')) color = '#55585e';
-  return { paintable, skip, color, opacity };
+  const first = mat.sources[0] ?? '';
+  // the tiling textures shared by every truck only make sense under the game's own shading
+  const shared = first.includes('/share/textures/');
+  const textured =
+    !paintable && !skip && !/glass|lamp|weight/.test(effect) && first.endsWith('.tobj') && !shared;
+  const cutout = /alpha|decal|tsa/.test(effect);
+  const glow = /\blum\b|\.add\.(?!env)/.test(effect) && !/weight/.test(effect);
+  const metal = /alu|metal|chrome/.test(s);
+  return {
+    paintable,
+    skip,
+    color,
+    opacity,
+    map: textured ? first : null,
+    cutout,
+    glow,
+    metal,
+    tint: textured ? mat.diffuse : null,
+  };
 }

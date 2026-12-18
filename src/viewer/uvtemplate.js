@@ -9,8 +9,9 @@ const CELL_LETTERS = 'ABCDEFGH';
 /**
  * @param {import('../ets2/assemble.js').ModelPiece[]} pieces every piece of the model
  * @param {{ id: string, label: string, width: number, height: number }} slot
- * @param {{ size?: number, guides?: boolean }} [options] `size` overrides the canvas side (the
- *   slot is square in practice); `guides` draws the grid and labels (off for a clean template)
+ * @param {{ size?: number, guides?: boolean, markers?: import('./markers.js').Marker[] }} [options]
+ *   `size` overrides the canvas side (the slot is square in practice); `guides` draws the grid and
+ *   labels (off for a clean template); `markers` are the user's reference points on this texture
  * @returns {HTMLCanvasElement}
  */
 export function drawUvTemplate(pieces, slot, options = {}) {
@@ -73,6 +74,10 @@ export function drawUvTemplate(pieces, slot, options = {}) {
     ctx.stroke();
   }
 
+  for (const marker of options.markers ?? []) {
+    drawMarker(ctx, marker, marker.u * width, marker.v * height, unit);
+  }
+
   if (guides) {
     ctx.fillStyle = 'rgba(13,17,23,0.82)';
     ctx.fillRect(0, height - unit * 52, width, unit * 52);
@@ -86,4 +91,31 @@ export function drawUvTemplate(pieces, slot, options = {}) {
     );
   }
   return canvas;
+}
+
+/**
+ * A small dot exactly on the spot, with its number and name in small type beside it.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ n: number, label: string }} marker
+ * @param {number} x
+ * @param {number} y
+ * @param {number} unit
+ */
+function drawMarker(ctx, marker, x, y, unit) {
+  ctx.beginPath();
+  ctx.arc(x, y, unit * 5, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fill();
+  ctx.lineWidth = unit * 1.5;
+  ctx.strokeStyle = '#111';
+  ctx.stroke();
+  const text = marker.label ? `${marker.n} ${marker.label}` : String(marker.n);
+  ctx.font = `700 ${Math.round(unit * 17)}px system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.lineWidth = unit * 3.5;
+  ctx.strokeText(text, x + unit * 9, y);
+  ctx.fillStyle = '#ffd23f';
+  ctx.fillText(text, x + unit * 9, y);
+  ctx.textAlign = 'start';
 }

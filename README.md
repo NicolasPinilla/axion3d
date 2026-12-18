@@ -17,6 +17,7 @@ En construcción. Hecho: repo y herramientas (Fase 0), lector del juego (Fase 1)
 - Cargar imágenes PNG, JPG o WebP por archivo o arrastrando, con cuadrícula UV A1–H8 y lectura del píxel donde haces clic.
 - Guardar tus skins en una biblioteca personal local (no se sube nada).
 - Guardar camiones armados en el navegador (con sus imágenes), abrir los del concesionario y exportar un respaldo.
+- Marcar puntos de referencia sobre el camión en 3D: salen numerados en la plantilla descargada.
 - Descargar plantillas UV planas (PNG o todas en un ZIP): una general con la cabina y las piezas que comparten su lienzo, y una por cada pieza aparte.
 
 ## Navegadores
