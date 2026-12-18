@@ -1,7 +1,9 @@
 // All user-facing text, in Spanish. Kept in one place so it can be translated later.
 export const T = {
   appName: 'AXION3D',
-  tagline: 'Prueba tus skins de Euro Truck Simulator 2 en 3D, sin abrir el juego.',
+  tagline: 'Visor de skins para Euro Truck Simulator 2',
+  changeFolder: 'Cambiar carpeta',
+  viewGroup: 'Vista',
   pickTitle: 'Elige la carpeta de tu juego',
   pickHelp:
     'Selecciona la carpeta de instalación de Euro Truck Simulator 2 (la que contiene base.scs). El visor lee los archivos en tu navegador: nada se sube a ningún servidor.',
@@ -41,9 +43,21 @@ export const T = {
     top: 'Arriba',
   },
   wireframe: 'Malla',
-  light: 'Fondo claro',
+  markPoints: 'Marcar puntos',
+  markHelp: 'Haz clic en una parte pintable para dejar un punto. Arrastra para girar.',
+  markers: 'Puntos de referencia',
+  markerName: (/** @type {number} */ n) => `Nombre del punto ${n}`,
+  markerPlaceholder: 'Nombre (opcional)',
+  markersHint:
+    'Se dibujan en las plantillas que descargues. Se guardan junto con el camión en «Camiones».',
+  noMarkers: 'Activa «Marcar puntos» y haz clic sobre el camión.',
+  finish: 'Acabado',
+  finishes: { gloss: 'Brillante', matte: 'Mate', exact: 'Color exacto' },
+  background: 'Fondo',
+  backgrounds: { dark: 'Oscuro', light: 'Claro', workshop: 'Taller', image: 'Mi imagen…' },
   screenshot: 'Captura',
-  pickNothing: 'Haz clic en el camión para ver la pieza, la celda y el píxel de la textura.',
+  pickNothing:
+    'Haz clic en el camión para ver qué pieza es y en qué celda y píxel de su plantilla cae.',
   pickPiece: 'Pieza',
   pickSlot: 'Textura',
   pickPixel: 'Píxel',
@@ -56,7 +70,21 @@ export const T = {
   missingHosts: (/** @type {string[]} */ slots) =>
     `Sin punto de anclaje en este camión: ${slots.join(', ')}`,
   genericError: 'Algo salió mal',
-  tabs: { acc: 'Accesorios', tex: 'Texturas', layers: 'Capas', garage: 'Camiones' },
+  tabs: {
+    acc: 'Accesorios',
+    paint: 'Pinturas',
+    tex: 'Texturas',
+    layers: 'Capas',
+    garage: 'Camiones',
+  },
+  paintHint:
+    'Las pinturas de fábrica y de tus DLC para esta cabina. Son de referencia: se ven con los colores del juego y no se editan.',
+  paintNoCab: 'Este camión no tiene una cabina que se pueda pintar.',
+  paintLoading: 'Leyendo las pinturas del juego…',
+  paintSearch: 'Buscar pintura',
+  paintCount: (/** @type {number} */ n) => `${n} pinturas`,
+  paintMore: 'Mostrar más',
+  paintClear: 'Quitar pintura',
   saveCurrent: 'Guardar este camión',
   saveName: 'Nombre del camión',
   save: 'Guardar',

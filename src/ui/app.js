@@ -1,6 +1,8 @@
 import { categoryOf, groupSlots, slotLabel } from '../catalog/categories.js';
 import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from '../catalog/setup.js';
 import { Viewer } from '../viewer/scene.js';
+import { STUDIO_CUBE } from '../viewer/ibl.js';
+import { nextNumber, partKey, visibleMarkers } from '../viewer/markers.js';
 import { zipStore } from '../util/zip.js';
 import { connect } from '../worker/rpc.js';
 import { PartPreviewer } from '../viewer/preview.js';
@@ -8,6 +10,9 @@ import { fromBackup, resolveRecord, toBackup } from '../garage/record.js';
 import { deleteRecord, listRecords, putRecords } from '../garage/store.js';
 import { renderAccessories } from './accessories-panel.js';
 import { renderGarage } from './garage-panel.js';
+import { renderMarkers } from './markers-panel.js';
+import { renderPaint } from './paint-panel.js';
+import { colorToHex, mixPaint } from '../ets2/paintmix.js';
 import { clear, h } from './dom.js';
 import { fileSafe, saveBlob } from './download.js';
 import { renderPicker } from './part-picker.js';
@@ -32,14 +37,16 @@ export function startApp(root) {
    * @type {{
    *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
    *   selection: Map<string, Accessory>,
-   *   images: Map<string, { name: string, flipV: boolean, blob?: Blob }>,
+   *   images: Map<string, { name: string, flipV: boolean, blob?: Blob, game?: boolean }>,
    *   saved: import('../garage/record.js').TruckRecord[], confirming: string | null,
    *   dealer: import('../catalog/dealer.js').DealerSetup[],
+   *   markers: import('../viewer/markers.js').Marker[], marking: boolean,
    *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
-   *   tab: 'acc' | 'tex' | 'layers' | 'garage', category: string, focus: string | null, pendingFocus: string | null,
+   *   tab: 'acc' | 'paint' | 'tex' | 'layers' | 'garage', category: string, focus: string | null, pendingFocus: string | null,
    *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
    *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
    *   guides: boolean, exporting: boolean, picker: string | null,
+   *   paint: { truckId: string, jobs: import('../catalog/paintjobs.js').PaintJob[] | null, query: string, shown: number, chosen: import('../catalog/paintjobs.js').PaintJob | null, busy: boolean },
    * }}
    */
   const state = {
@@ -53,6 +60,8 @@ export function startApp(root) {
     saved: [],
     confirming: null,
     dealer: [],
+    markers: [],
+    marking: false,
     model: null,
     buildId: 0,
     building: false,
@@ -68,6 +77,14 @@ export function startApp(root) {
     guides: true,
     exporting: false,
     picker: null,
+    paint: {
+      truckId: '',
+      jobs: null,
+      query: '',
+      shown: 60,
+      chosen: null,
+      busy: false,
+    },
   };
   /** @type {Viewer | null} */
   let viewer = null;
@@ -103,6 +120,48 @@ export function startApp(root) {
     );
   }
 
+  /**
+   * A labelled drop-down of the toolbar.
+   * @param {string} label
+   * @param {Record<string, string>} options
+   * @param {(value: string) => void} onChange
+   */
+  function picker(label, options, onChange) {
+    return h(
+      'label',
+      { class: 'check' },
+      label,
+      h(
+        'select',
+        {
+          onChange: (/** @type {Event} */ e) =>
+            onChange(/** @type {HTMLSelectElement} */ (e.target).value),
+        },
+        Object.entries(options).map(([value, text]) => h('option', { value }, text)),
+      ),
+    );
+  }
+
+  /** Dark, light, workshop or a picture from the user's computer. */
+  function backgroundPicker() {
+    const file = /** @type {HTMLInputElement} */ (
+      h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true })
+    );
+    const label = picker(T.background, T.backgrounds, (value) => {
+      // choosing "my picture" again asks for another one
+      if (value === 'image') file.click();
+      else viewer?.setBackground(/** @type {'dark' | 'light' | 'workshop'} */ (value));
+    });
+    file.addEventListener('change', async () => {
+      const chosen = file.files?.[0];
+      if (!chosen) return;
+      viewer?.setBackdrop(await createImageBitmap(chosen, { imageOrientation: 'flipY' }));
+      viewer?.setBackground('image');
+    });
+    label.append(file);
+    return label;
+  }
+
   async function showWorkspace() {
     const side = h('aside', { class: 'sidebar' });
     const stage = h('div', { class: 'stage' });
@@ -126,13 +185,13 @@ export function startApp(root) {
           'div',
           { class: 'brand' },
           h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
-          h('img', { class: 'wordmark', src: '/brand/wordmark.png', alt: T.appName }),
+          h('span', { class: 'brand-name' }, 'AXION 3D'),
         ),
-        h('span', { class: 'hint' }, T.tagline),
+        h('span', { class: 'topbar-note' }, T.tagline),
         h(
           'button',
-          { class: 'btn small ghost', onClick: () => void showLanding(root, openGame) },
-          T.pickButton,
+          { class: 'btn small', onClick: () => void showLanding(root, openGame) },
+          T.changeFolder,
         ),
       ),
       h('div', { class: 'workspace' }, side, stage),
@@ -143,7 +202,22 @@ export function startApp(root) {
     previewer = null;
     previews.clear();
     viewer = new Viewer(canvasHost);
+    viewer.loadTexture = (path) => game.call('texture', path);
+    const mine = viewer;
+    // the game's own workshop arrives when it has been read; until then the one made in code shows
+    game
+      .call('workshop')
+      .then((pieces) => mine.setGameWorkshop(pieces))
+      .catch(() => {});
+    // and the reflections of the game's photo studio, for paint that shines like it does there
+    game
+      .call('cubemap', STUDIO_CUBE)
+      .then((cube) =>
+        mine.setStudioCube(/** @type {{ size: number, faces: Uint8ClampedArray[] }} */ (cube)),
+      )
+      .catch(() => {});
     viewer.onPick = (pick) => {
+      if (state.marking) return void addMarker(pick);
       if (pick && pick.group !== 'cab' && pick.group !== 'chassis') {
         state.tab = 'acc';
         state.category = categoryOf(pick.group);
@@ -170,8 +244,13 @@ export function startApp(root) {
       );
     };
 
+    // three groups on one bar: where the camera looks, what is drawn, how it looks
+    const viewGroup = h('div', { class: 'tool-group', role: 'group', 'aria-label': T.viewGroup });
+    const drawGroup = h('div', { class: 'tool-group' });
+    const lookGroup = h('div', { class: 'tool-group' });
+    toolbar.append(viewGroup, drawGroup, lookGroup);
     for (const [name, label] of Object.entries(T.views)) {
-      toolbar.append(
+      viewGroup.append(
         h(
           'button',
           {
@@ -204,8 +283,26 @@ export function startApp(root) {
       }
     }
     syncModeButtons();
-    toolbar.append(modeButtons);
-    toolbar.append(
+    drawGroup.append(
+      modeButtons,
+      h(
+        'label',
+        { class: 'check' },
+        h('input', {
+          type: 'checkbox',
+          checked: state.marking,
+          onChange: (/** @type {Event} */ e) => {
+            state.marking = /** @type {HTMLInputElement} */ (e.target).checked;
+            info.textContent = state.marking ? T.markHelp : T.pickNothing;
+            if (!state.marking) return;
+            closePicker();
+            state.tab = 'tex';
+            renderTabs();
+            renderBody();
+          },
+        }),
+        T.markPoints,
+      ),
       h(
         'label',
         { class: 'check' },
@@ -216,18 +313,12 @@ export function startApp(root) {
         }),
         T.wireframe,
       ),
-      h(
-        'label',
-        { class: 'check' },
-        h('input', {
-          type: 'checkbox',
-          onChange: (/** @type {Event} */ e) =>
-            viewer?.setBackground(
-              /** @type {HTMLInputElement} */ (e.target).checked ? 'light' : 'dark',
-            ),
-        }),
-        T.light,
+    );
+    lookGroup.append(
+      picker(T.finish, T.finishes, (value) =>
+        viewer?.setFinish(/** @type {Parameters<Viewer['setFinish']>[0]} */ (value)),
       ),
+      backgroundPicker(),
       h(
         'button',
         {
@@ -444,6 +535,8 @@ export function startApp(root) {
             renderBody();
           },
         });
+      } else if (state.tab === 'paint') {
+        renderPaintTab();
       } else if (state.tab === 'garage') {
         renderGarageTab();
       } else if (state.tab === 'tex') {
@@ -469,6 +562,20 @@ export function startApp(root) {
             focus: state.focus,
           },
         );
+        const card = h('div', {});
+        bodyRoot.querySelector('.tpl-card')?.after(card);
+        renderMarkers(card, shownMarkers(), {
+          rename: (marker, label) => {
+            marker.label = label;
+
+            syncMarkers();
+          },
+          remove: (marker) => {
+            state.markers = state.markers.filter((m) => m !== marker);
+            syncMarkers();
+            renderBody();
+          },
+        });
       } else {
         const groups = state.model?.groups ?? [];
         bodyRoot.append(
@@ -497,7 +604,156 @@ export function startApp(root) {
       }
     }
 
+    // ---- game paint jobs ---------------------------------------------------------------
+    /** The slot a paint job covers: the shared one, or the cab's own. */
+    function paintSlot() {
+      const slots = state.model?.slots ?? [];
+      return (
+        (slots.find((s) => s.id === 'general') ?? slots.find((s) => s.id === 'cab'))?.id ?? null
+      );
+    }
+
+    function cabinUnit() {
+      return state.config?.cabins.find((c) => c.id === state.cabinId)?.unit ?? '';
+    }
+
+    /** Reads the truck's paint jobs once; the one it is sold with goes on unless the user has a skin. */
+    function ensurePaintJobs() {
+      const paint = state.paint;
+      if (paint.truckId === state.truckId) return;
+      const truck = state.truckId;
+      Object.assign(paint, { truckId: truck, jobs: null, chosen: null, query: '', shown: 60 });
+      viewer?.setSolidColor(null);
+      game
+        .call('paintJobs', truck)
+        .then((/** @type {import('../catalog/paintjobs.js').PaintJob[]} */ jobs) => {
+          if (paint.truckId !== truck) return;
+          paint.jobs = jobs;
+          const slot = paintSlot();
+          if (slot && state.images.get(slot)?.game) resetImage(slot);
+          const sold = state.config?.fallback.paint_job?.replace(/\.sii$/, '');
+          const unit = cabinUnit();
+          const fits = jobs.filter((j) => !j.cabins.length || j.cabins.includes(unit));
+          const first = fits.find((j) => j.id === sold) ?? fits[0];
+          if (first && slot && !state.images.has(slot)) {
+            paint.chosen = first;
+            void applyPaint();
+          } else if (state.tab === 'paint') renderBody();
+        })
+        .catch((e) => showError(e instanceof Error ? e.message : T.genericError));
+    }
+
+    function renderPaintTab() {
+      const paint = state.paint;
+      ensurePaintJobs();
+      const unit = cabinUnit();
+      const fits = paint.jobs?.filter((j) => !j.cabins.length || j.cabins.includes(unit)) ?? null;
+      renderPaint(bodyRoot, {
+        jobs: fits,
+        query: paint.query,
+        shown: paint.shown,
+        chosen: paint.chosen,
+        busy: paint.busy,
+        canPaint: paintSlot() !== null || state.building,
+        onQuery: (query) => {
+          paint.query = query;
+          paint.shown = 60;
+          renderPaintList();
+        },
+        onMore: () => {
+          paint.shown += 60;
+          renderBody();
+        },
+        onPick: (job) => {
+          paint.chosen = job;
+          void applyPaint();
+        },
+        onClear: () => {
+          paint.chosen = null;
+          viewer?.setSolidColor(null);
+          const slot = paintSlot();
+          if (slot) resetImage(slot);
+          renderBody();
+        },
+      });
+    }
+
+    /** Redraw the tab keeping the search box focused. */
+    function renderPaintList() {
+      const had = document.activeElement;
+      renderPaintTab();
+      const box = bodyRoot.querySelector('input[type="search"]');
+      if (box instanceof HTMLInputElement && had instanceof HTMLInputElement) {
+        box.focus();
+        box.setSelectionRange(box.value.length, box.value.length);
+      }
+    }
+
+    /** Mixes the chosen job's mask with its colors and puts the result on the cab. */
+    async function applyPaint() {
+      const paint = state.paint;
+      const job = paint.chosen;
+      const slot = paintSlot();
+      if (!job || !slot) return;
+      paint.busy = true;
+      renderBody();
+      try {
+        let mask = null;
+        let size = 16;
+        if (job.mask) {
+          const loaded = await game.call('texture', job.mask);
+          mask = loaded.rgba;
+          size = loaded.width;
+        }
+        const pixels = mixPaint(mask, size, { base: job.base, r: job.r, g: job.g, b: job.b });
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+        ctx.putImageData(
+          new ImageData(/** @type {Uint8ClampedArray<ArrayBuffer>} */ (pixels), size, size),
+          0,
+          0,
+        );
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (paint.chosen === job && blob) {
+          await loadImage(
+            slot,
+            new File([/** @type {Blob} */ (blob)], `${job.id}.png`, { type: 'image/png' }),
+          );
+          const placed = state.images.get(slot);
+          if (placed) placed.game = true;
+          viewer?.setSolidColor(colorToHex(job.base));
+        }
+      } catch (e) {
+        showError(e instanceof Error ? e.message : T.genericError);
+      } finally {
+        paint.busy = false;
+        if (state.tab === 'paint') renderBody();
+      }
+    }
+
     function renderPanels() {
+      renderBody();
+    }
+
+    // ---- reference points ------------------------------------------------------------------
+    const shownMarkers = () => visibleMarkers(state.markers, state);
+    const syncMarkers = () => viewer?.setMarkers(shownMarkers());
+
+    /** @param {import('../viewer/scene.js').PickResult | null} pick */
+    function addMarker(pick) {
+      if (!pick) return;
+      if (!pick.spot) return showError(T.pickNoPaint);
+      state.markers.push({
+        n: nextNumber(state.markers),
+        label: '',
+        group: pick.group,
+        key: partKey(state, pick.group),
+        ...pick.spot,
+      });
+      syncMarkers();
+      state.tab = 'tex';
+      renderTabs();
       renderBody();
     }
 
@@ -558,6 +814,7 @@ export function startApp(root) {
         cabinId: state.cabinId,
         chassisId: state.chassisId,
         accessoryFiles: [...state.selection.values()].map((a) => a.file),
+        markers: shownMarkers(),
         // only the images of textures the truck has now
         images: (state.model?.slots ?? []).flatMap((slot) => {
           const image = state.images.get(slot.id);
@@ -627,6 +884,13 @@ export function startApp(root) {
         state.config = config;
         state.cabinId = setup.cabinId;
         state.chassisId = setup.chassisId;
+        if ('markers' in setup || images) {
+          // a saved truck brings its own points; drop the ones on screen for its parts
+          const saved =
+            /** @type {import('../garage/record.js').TruckRecord} */ (setup).markers ?? [];
+          const taken = new Set(visibleMarkers(state.markers, { ...setup, selection }));
+          state.markers = [...state.markers.filter((m) => !taken.has(m)), ...saved];
+        }
         mount(selection);
         if (missing.length) showError(T.missingParts(missing.length));
       } catch (e) {
@@ -885,11 +1149,13 @@ export function startApp(root) {
           viewer?.setSlotFlipV(slot.id, state.images.get(slot.id)?.flipV ?? false);
         }
         viewer?.setMode(state.mode);
+        syncMarkers();
         state.thumbs.clear();
         state.building = false;
         if (model.missing.length) showError(T.missingHosts(model.missing.map(slotLabel)));
         renderPanels();
         refreshPicker();
+        ensurePaintJobs();
         if (state.pendingFocus) {
           viewer?.focusGroup(state.pendingFocus);
           state.pendingFocus = null;
