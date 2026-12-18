@@ -36,8 +36,8 @@ describe.skipIf(!gameDir)('GameSession on the real game', () => {
       accessoryFiles: [...setup.values()].map((a) => a.file),
     });
     expect(model.pieces.length).toBeGreaterThan(50);
-    expect(model.slots.map((s) => s.id)).toContain('cab');
-    const cab = model.pieces.filter((p) => p.paintSlot === 'cab');
+    expect(model.slots.map((s) => s.id)).toContain('general');
+    const cab = model.pieces.filter((p) => p.group === 'cab' && p.paintSlot === 'general');
     expect(cab.reduce((n, p) => n + p.positions.length / 3, 0)).toBe(21898);
     // paint UVs stay inside the texture
     for (const p of cab) {

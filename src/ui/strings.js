@@ -78,6 +78,7 @@ export const T = {
   withGuides: 'Cuadrícula A1–H8',
   templatesHelp:
     'Descarga el mapa UV de cada pieza para pintar encima en tu editor. Cada plantilla tiene el tamaño de la textura; la pintura de ejemplo es solo una referencia.',
+  includes: (/** @type {string[]} */ parts) => `Incluye: ${parts.join(', ')}`,
   noPaintable: 'Este camión no tiene piezas pintables montadas.',
   preparing: 'Preparando plantillas…',
 };

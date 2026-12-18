@@ -69,9 +69,9 @@ async function setup() {
         ...tri(),
         uvSets: [
           [
-            [0.5, 0.5],
-            [0.6, 0.5],
-            [0.5, 0.6],
+            [0.7, 0.7],
+            [0.8, 0.7],
+            [0.7, 0.8],
           ],
           uv,
         ],
@@ -117,13 +117,14 @@ describe('assembleTruck', () => {
       chassisId: 'h1',
       accessories,
     });
-    expect(model.slots.map((s) => s.id)).toEqual(['cab', 'mirror']);
+    expect(model.slots.map((s) => s.id)).toEqual(['general']); // the mirror sits beside the cabin
+    expect(model.slots[0].parts).toEqual(['cab', 'mirror']);
     expect(model.slots[0]).toMatchObject({ label: 'Cabin One', width: 4096, height: 4096 });
     const cab = model.pieces.find((p) => p.group === 'cab' && p.paintSlot);
-    expect(cab?.paintSlot).toBe('cab');
+    expect(cab?.paintSlot).toBe('general');
     expect([...(cab?.uvs ?? [])]).toEqual([0, 0, 1, 0, 0, 1]); // 3 sets -> set 1
     const mirror = model.pieces.find((p) => p.group === 'mirror');
-    expect([...(mirror?.uvs ?? [])]).toEqual([0.5, 0.5, 0.6, 0.5, 0.5, 0.6].map(Math.fround)); // 2 sets -> set 0
+    expect([...(mirror?.uvs ?? [])]).toEqual([0.7, 0.7, 0.8, 0.7, 0.7, 0.8].map(Math.fround)); // 2 sets -> set 0
     expect(model.pieces.find((p) => p.group === 'chassis')?.paintSlot).toBeNull();
   });
 
