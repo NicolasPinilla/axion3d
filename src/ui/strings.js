@@ -64,6 +64,18 @@ export const T = {
   pickCell: 'Celda',
   pickNoPaint: 'Esta pieza no es pintable',
   changeAccessory: 'Cambiar accesorio',
+  folderTitle: 'Carpeta de texturas',
+  folderHelp:
+    'Elige una carpeta y lo que guardes en ella se pondrá solo en el camión. Nombra el archivo como la textura, por ejemplo general.png o cab.png.',
+  folderWatching: (/** @type {string} */ name) => `Vigilando «${name}»: guarda y se recarga.`,
+  folderPick: 'Elegir carpeta',
+  folderOther: 'Otra carpeta',
+  folderReconnect: (/** @type {string} */ name) => `Reconectar «${name}»`,
+  folderForget: 'Dejar de vigilar',
+  folderEmpty: 'La carpeta no tiene imágenes PNG, JPG o WebP.',
+  folderSlot: (/** @type {string} */ file) => `Textura de ${file}`,
+  folderAuto: (/** @type {string | null} */ slot) => (slot ? `Auto: ${slot}` : 'Auto: ninguna'),
+  folderSkip: 'No usar',
   badImage: 'Solo se aceptan imágenes PNG, JPG o WebP.',
   tooBig: 'La imagen pesa más de 64 MB.',
   textureTooBig: (/** @type {number} */ max) =>

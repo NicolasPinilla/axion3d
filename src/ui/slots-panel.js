@@ -20,7 +20,7 @@ export function validateImage(file) {
  * @param {import('../ets2/assemble.js').TextureSlot[]} slots
  * @param {Map<string, { name: string, flipV: boolean }>} state images already loaded, by slot
  * @param {{
- *   load: (slotId: string, file: File) => Promise<void>,
+ *   load: (slotId: string, file: File) => Promise<unknown>,
  *   reset: (slotId: string) => void,
  *   flip: (slotId: string, on: boolean) => void,
  *   downloadUv: (slotId: string) => void,

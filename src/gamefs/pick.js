@@ -79,11 +79,13 @@ async function withStore(run) {
   }
 }
 
-/** @param {FileSystemDirectoryHandle} handle */
-export const saveHandle = (handle) => withStore((s) => s.put(handle, KEY));
-/** @returns {Promise<FileSystemDirectoryHandle | undefined>} */
-export const loadHandle = () => withStore((s) => s.get(KEY));
-export const forgetHandle = () => withStore((s) => s.delete(KEY));
+// The game folder by default; other folders the app remembers pass their own key.
+/** @param {FileSystemDirectoryHandle} handle @param {string} [key] */
+export const saveHandle = (handle, key = KEY) => withStore((s) => s.put(handle, key));
+/** @param {string} [key] @returns {Promise<FileSystemDirectoryHandle | undefined>} */
+export const loadHandle = (key = KEY) => withStore((s) => s.get(key));
+/** @param {string} [key] */
+export const forgetHandle = (key = KEY) => withStore((s) => s.delete(key));
 
 /**
  * Whether read access to a saved folder is still granted. With `ask`, requests it (needs a click).

@@ -18,6 +18,7 @@ import { fileSafe, saveBlob } from './download.js';
 import { renderPicker } from './part-picker.js';
 import { showLanding } from './landing.js';
 import { renderSlots, validateImage } from './slots-panel.js';
+import { textureFolder } from './texture-folder.js';
 import { T } from './strings.js';
 
 /**
@@ -592,6 +593,9 @@ export function startApp(root) {
             focus: state.focus,
           },
         );
+        const folderCard = h('div', {});
+        bodyRoot.prepend(folderCard);
+        folder.render(folderCard);
         const card = h('div', {});
         bodyRoot.querySelector('.tpl-card')?.after(card);
         renderMarkers(card, shownMarkers(), {
@@ -1200,10 +1204,18 @@ export function startApp(root) {
       }
     }
 
-    /** @param {string} slotId @param {File} file */
-    async function loadImage(slotId, file) {
+    /**
+     * @param {string} slotId
+     * @param {File} file
+     * @param {boolean} [quiet] say nothing when the picture cannot be decoded
+     * @returns {Promise<boolean>} false when it cannot be decoded
+     */
+    async function loadImage(slotId, file, quiet = false) {
       const problem = validateImage(file);
-      if (problem) return showError(problem);
+      if (problem) {
+        showError(problem);
+        return true;
+      }
       try {
         const bmp = await decode(file);
         bitmaps.get(slotId)?.close();
@@ -1215,8 +1227,10 @@ export function startApp(root) {
         });
         viewer?.setSlotImage(slotId, bmp);
         renderPanels();
+        return true;
       } catch {
-        showError(T.badImage);
+        if (!quiet) showError(T.badImage);
+        return false;
       }
     }
 
@@ -1238,6 +1252,20 @@ export function startApp(root) {
       else state.images.set(slotId, { name: '', flipV: on });
       viewer?.setSlotFlipV(slotId, on);
     }
+
+    const folder = textureFolder({
+      slots: () => state.model?.slots ?? [],
+      load: (slotId, file) => {
+        // the user's file wins over a paint job still being mixed for the same texture
+        if (slotId === paintSlot()) state.paint.chosen = null;
+        return loadImage(slotId, file, true);
+      },
+      onChange: () => {
+        if (state.tab === 'tex') renderBody();
+      },
+      onError: showError,
+      alive: () => stage.isConnected,
+    });
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.picker && stage.isConnected) closePicker();
