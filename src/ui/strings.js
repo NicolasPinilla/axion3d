@@ -63,6 +63,7 @@ export const T = {
   pickPixel: 'Píxel',
   pickCell: 'Celda',
   pickNoPaint: 'Esta pieza no es pintable',
+  changeAccessory: 'Cambiar accesorio',
   badImage: 'Solo se aceptan imágenes PNG, JPG o WebP.',
   tooBig: 'La imagen pesa más de 64 MB.',
   textureTooBig: (/** @type {number} */ max) =>

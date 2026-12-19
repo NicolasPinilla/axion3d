@@ -216,31 +216,61 @@ export function startApp(root) {
         mine.setStudioCube(/** @type {{ size: number, faces: Uint8ClampedArray[] }} */ (cube)),
       )
       .catch(() => {});
+    /** Opens the accessories tab on one mount point. @param {string} group */
+    function showAccessory(group) {
+      state.tab = 'acc';
+      state.category = categoryOf(group);
+      state.focus = group;
+      renderTabs();
+      renderBody();
+      bodyRoot
+        .querySelector(`[data-slot="${CSS.escape(group)}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (accessoryRows().has(group)) openPicker(group, false);
+      else {
+        closePicker();
+        viewer?.setHighlight(group);
+      }
+    }
+
+    /** Opens the textures tab on the slot that paints one part. @param {string} slot @param {string} group */
+    function showTexture(slot, group) {
+      closePicker();
+      state.tab = 'tex';
+      state.focus = group;
+      renderTabs();
+      renderBody();
+      bodyRoot
+        .querySelector(`.slot-row[data-slot="${CSS.escape(slot)}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
     viewer.onPick = (pick) => {
       if (state.marking) return void addMarker(pick);
-      if (pick && pick.group !== 'cab' && pick.group !== 'chassis') {
-        state.tab = 'acc';
-        state.category = categoryOf(pick.group);
-        state.focus = pick.group;
-        renderTabs();
-        renderBody();
-        bodyRoot
-          .querySelector(`[data-slot="${CSS.escape(pick.group)}"]`)
-          ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        if (accessoryRows().has(pick.group)) openPicker(pick.group, false);
-        else viewer?.setHighlight(pick.group);
-      }
       if (!pick) return void (info.textContent = T.pickNothing);
-      const label = `${slotLabel(pick.group)} · ${state.model?.groups.find((g) => g.id === pick.group)?.label ?? pick.group}`;
+      // a part you can paint opens its texture; one you cannot, the choice of accessory
+      const { group, slotId } = pick;
+      if (slotId) showTexture(slotId, group);
+      else if (group !== 'cab' && group !== 'chassis') showAccessory(group);
+      const label = `${slotLabel(group)} · ${state.model?.groups.find((g) => g.id === group)?.label ?? group}`;
       info.replaceChildren(
         h('div', {}, h('strong', {}, `${T.pickPiece}: `), label),
-        pick.slotId && pick.pixel && pick.cell
+        slotId && pick.pixel && pick.cell
           ? h(
               'div',
               {},
-              `${T.pickSlot}: ${pick.slotId} · ${T.pickPixel}: ${pick.pixel.x}, ${pick.pixel.y} · ${T.pickCell}: ${pick.cell}`,
+              `${T.pickSlot}: ${slotId} · ${T.pickPixel}: ${pick.pixel.x}, ${pick.pixel.y} · ${T.pickCell}: ${pick.cell}`,
             )
           : h('div', { class: 'hint' }, T.pickNoPaint),
+        ...(slotId && accessoryRows().has(group)
+          ? [
+              h(
+                'button',
+                { class: 'btn small', onClick: () => showAccessory(group) },
+                T.changeAccessory,
+              ),
+            ]
+          : []),
       );
     };
 
