@@ -30,6 +30,10 @@ Medido sobre una instalación real de ETS2: 115 archivos `.scs`, 670 000 entrada
 - El índice combinado usa arrays tipados, no un `Map` de `BigInt`.
 - Botón **"Olvidar carpeta"**: borra el handle y las cachés.
 
-## Texturas del juego (fase posterior)
+## Texturas del juego
 
-Las texturas del juego usan un tipo de metadato distinto del de archivo plano y su reconstrucción a DDS queda fuera de la v1. Las piezas no pintables se muestran con colores aproximados (ver `FORMATOS_ETS2.md §4`).
+El lector abre las entradas de textura (incluidas las comprimidas con GDeflate) y decodifica los formatos BCn en el navegador: máscaras de pintura, materiales de las piezas no pintables, el taller y los reflejos del estudio. Si una textura no se puede leer, la pieza se muestra con un color aproximado (ver `FORMATOS_ETS2.md §4`).
+
+## Carpeta de texturas del usuario
+
+En Chrome, Edge y Brave se puede vigilar una carpeta (solo lectura): cada segundo se revisa y las imágenes PNG, JPG o WebP que cambiaron se ponen en el camión. Cada archivo se asigna por su nombre (`general.png`, `cab_uv_4096x4096.png`) o a mano. Nada sale del navegador.
