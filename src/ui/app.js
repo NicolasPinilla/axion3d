@@ -1003,6 +1003,9 @@ export function startApp(root) {
       loading.hidden = false;
       try {
         await loadDealer(truckId);
+        // as the dealer sells it: the factory defaults leave some trucks without grille or bumper
+        const [sold] = state.dealer;
+        if (sold) return await openSetup(sold, null);
         state.config = await game.call('config', truckId);
         const config = /** @type {TruckConfig} */ (state.config);
         state.chassisId = config.defaultChassisId ?? config.chassis[0]?.id ?? '';
