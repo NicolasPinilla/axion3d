@@ -2,6 +2,7 @@ import { listDealerSetups } from '../catalog/dealer.js';
 import { loadLocale } from '../catalog/locale.js';
 import { loadTruckConfig } from '../catalog/truck-config.js';
 import { listPaintJobs } from '../catalog/paintjobs.js';
+import { listTrailers } from '../catalog/trailers.js';
 import { listTrucks } from '../catalog/trucks.js';
 import { decodeTexture, splitFaces } from '../ets2/bcn.js';
 import { assembleScene, assembleTruck } from '../ets2/assemble.js';
@@ -42,6 +43,8 @@ export class GameSession {
     this.dealerSetups = null;
     /** @type {Map<string, Promise<import('../catalog/paintjobs.js').PaintJob[]>>} */
     this.paintJobs = new Map();
+    /** @type {Promise<import('../catalog/trailers.js').Trailer[]> | null} */
+    this.trailerList = null;
   }
 
   /**
@@ -92,6 +95,23 @@ export class GameSession {
     return jobs;
   }
 
+  /** Every trailer the game's dealers sell. */
+  trailers() {
+    this.trailerList ??= listTrailers(this.vfs, this.locale);
+    return this.trailerList;
+  }
+
+  /** Paint jobs of one kind of trailer, e.g. "scs.box". @param {string} owner */
+  trailerPaintJobs(owner) {
+    const key = `trailer:${owner}`;
+    let jobs = this.paintJobs.get(key);
+    if (!jobs) {
+      jobs = listPaintJobs(this.vfs, this.locale, owner, 'def/vehicle/trailer_owned');
+      this.paintJobs.set(key, jobs);
+    }
+    return jobs;
+  }
+
   /** The game's own workshop, as pieces to draw around the truck. */
   async workshop() {
     return assembleScene(this.vfs, 'model/ui/garage/desktop_garage.pmd');
@@ -131,12 +151,19 @@ export class GameSession {
 
   /**
    * @param {string} truckId
-   * @param {{ cabinId: string, chassisId: string, accessoryFiles: string[] }} selection
+   * @param {{ cabinId: string, chassisId: string, accessoryFiles: string[], trailerId?: string }} selection
    */
-  async build(truckId, { cabinId, chassisId, accessoryFiles }) {
+  async build(truckId, { cabinId, chassisId, accessoryFiles, trailerId }) {
     const config = await this.config(truckId);
     const accessories = accessoryFiles.flatMap((f) => config.accessoryByFile.get(f) ?? []);
-    return assembleTruck(this.vfs, this.locale, config, { cabinId, chassisId, accessories });
+    const trailer = trailerId ? (await this.trailers()).find((t) => t.id === trailerId) : null;
+    if (trailerId && !trailer) throw new Error(`Remolque desconocido: ${trailerId}`);
+    return assembleTruck(this.vfs, this.locale, config, {
+      cabinId,
+      chassisId,
+      accessories,
+      trailer,
+    });
   }
 
   /**

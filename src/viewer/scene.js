@@ -11,6 +11,8 @@ import { makeWorkshop } from './workshop.js';
 import { studioEnvironment } from './ibl.js';
 
 const TARGET = new THREE.Vector3(0, 2, -1.2);
+/** Length the camera positions are made for; a longer rig pushes them back. */
+const TRUCK_LENGTH = 7.5;
 /** How strongly the game's photo studio lights the truck. */
 const STUDIO_INTENSITY = 3.5;
 
@@ -132,6 +134,8 @@ export class Viewer {
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    /** How far back and how far out the camera stands for a truck with trailer. */
+    this.rig = { shift: 0, scale: 1 };
     this.controls.target.copy(TARGET);
     this.controls.addEventListener('change', () => this.requestRender());
     this.setView('q3');
@@ -145,7 +149,7 @@ export class Viewer {
     this.markers = [];
     /** @type {Map<string, THREE.Group>} */
     this.groups = new Map();
-    /** @type {Map<string, { material: THREE.MeshPhysicalMaterial, example: THREE.CanvasTexture, uv: THREE.CanvasTexture | null, custom: THREE.Texture | null, width: number, height: number, flipV: boolean }>} */
+    /** @type {Map<string, { material: THREE.MeshPhysicalMaterial, example: THREE.CanvasTexture, uv: THREE.CanvasTexture | null, custom: THREE.Texture | null, width: number, height: number, flipV: boolean, towed: boolean }>} */
     this.slots = new Map();
     this.wireframe = false;
     /** Asks for a game texture, decoded to RGBA. @type {((path: string) => Promise<{ width: number, height: number, rgba: Uint8ClampedArray }>) | null} */
@@ -155,6 +159,8 @@ export class Viewer {
     this.modelGen = 0;
     /** One color for every paintable part without a picture of its own. @type {THREE.Texture | null} */
     this.solid = null;
+    /** The same for the trailer. @type {THREE.Texture | null} */
+    this.trailerSolid = null;
     this.inset = 0;
     /** @type {'paint' | 'uv'} */
     this.mode = 'paint';
@@ -318,11 +324,18 @@ export class Viewer {
 
   /** @param {keyof typeof VIEWS} name */
   setView(name) {
-    const [x, y, z] = VIEWS[name];
-    this.camera.position.set(x, y, z);
-    this.controls.target.copy(TARGET);
+    const { position, target } = this.pose(name);
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
     this.controls.update();
     this.requestRender();
+  }
+
+  /** A camera position of VIEWS, moved and pulled back to take in the trailer. @param {keyof typeof VIEWS} name */
+  pose(name) {
+    const target = TARGET.clone().setZ(TARGET.z + this.rig.shift);
+    const position = new THREE.Vector3(...VIEWS[name]).sub(TARGET);
+    return { position: position.multiplyScalar(this.rig.scale).add(target), target };
   }
 
   /** @param {boolean} on */
@@ -371,6 +384,7 @@ export class Viewer {
         example,
         uv: null,
         custom: null,
+        towed: slot.id.startsWith('trailer_'),
         width: slot.width,
         height: slot.height,
         flipV: false,
@@ -418,13 +432,27 @@ export class Viewer {
       }
       group.add(mesh);
     }
-    if (this.solid) for (const slot of this.slots.values()) this.refreshMap(slot);
+    if (this.solid || this.trailerSolid)
+      for (const slot of this.slots.values()) this.refreshMap(slot);
     const box = new THREE.Box3().setFromObject(this.root);
     if (!box.isEmpty()) {
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
       this.contact.scale.set(size.x * 1.5, size.z * 1.25, 1);
       this.contact.position.set(center.x, 0.02, center.z);
+      const towing = model.groups.some((g) => g.id.startsWith('trailer_'));
+      const rig = towing
+        ? { shift: center.z - TARGET.z, scale: Math.max(1, size.z / TRUCK_LENGTH) }
+        : { shift: 0, scale: 1 };
+      // the camera only moves when the rig changes, not with every accessory
+      const moved = Math.abs(rig.shift - this.rig.shift) > 0.5;
+      this.rig = rig;
+      // the workshops are sized for a truck: they grow with the rig so the camera stays inside
+      for (const room of [this.workshop, this.gameWorkshop]) {
+        room.scale.setScalar(rig.scale);
+        room.position.z = TARGET.z + rig.shift - TARGET.z * rig.scale;
+      }
+      if (moved) this.setView('q3');
     }
     this.requestRender();
   }
@@ -473,17 +501,19 @@ export class Viewer {
   }
 
   /** Paint the parts that have no picture with one color (null goes back to the example). @param {string | null} color */
-  setSolidColor(color) {
-    this.solid?.dispose();
-    this.solid = null;
+  setSolidColor(color, trailer = false) {
+    const key = trailer ? 'trailerSolid' : 'solid';
+    this[key]?.dispose();
+    this[key] = null;
     if (color) {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = 4;
       const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, 4, 4);
-      this.solid = new THREE.CanvasTexture(canvas);
-      this.prepare(this.solid);
+      const solid = new THREE.CanvasTexture(canvas);
+      this.prepare(solid);
+      this[key] = solid;
     }
     for (const slot of this.slots.values()) this.refreshMap(slot);
     this.requestRender();
@@ -538,7 +568,7 @@ export class Viewer {
   slotPicture(slotId) {
     const slot = this.slots.get(slotId);
     return /** @type {any} */ (
-      (slot && (slot.custom ?? this.solid ?? slot.example))?.image ?? null
+      (slot && (slot.custom ?? this.solidFor(slot) ?? slot.example))?.image ?? null
     );
   }
 
@@ -565,8 +595,14 @@ export class Viewer {
   /** Texture a slot shows right now, from the mode and what the user loaded. @param {any} slot */
   refreshMap(slot) {
     if (this.mode === 'uv') slot.uv ??= this.makeUvTexture(slot);
-    slot.material.map = this.mode === 'uv' ? slot.uv : (slot.custom ?? this.solid ?? slot.example);
+    slot.material.map =
+      this.mode === 'uv' ? slot.uv : (slot.custom ?? this.solidFor(slot) ?? slot.example);
     applyFinish(slot.material, this.finish); // the exact finish follows the picture shown
+  }
+
+  /** @param {{ towed: boolean }} slot */
+  solidFor(slot) {
+    return slot.towed ? this.trailerSolid : this.solid;
   }
 
   /** @param {{ width: number, height: number }} slot */
@@ -631,7 +667,7 @@ export class Viewer {
   focusGroup(groupId) {
     const pose = groupId ? this.frame(groupId) : null;
     this.setHighlight(groupId);
-    if (!pose) return this.flyTo(new THREE.Vector3(...VIEWS.q3), TARGET.clone());
+    if (!pose) return this.flyTo(this.pose('q3').position, this.pose('q3').target);
     this.flyTo(pose.position, pose.target);
   }
 

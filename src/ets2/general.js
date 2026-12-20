@@ -52,15 +52,18 @@ function coverage(pieces) {
 
 /**
  * Join the cabin's texture and those of the parts beside it. Reassigns `paintSlot` on the pieces.
+ * A trailer is joined the same way around its body.
  * @param {import('./assemble.js').ModelPiece[]} pieces
  * @param {import('./assemble.js').TextureSlot[]} slots
+ * @param {string} [base] slot the others join
+ * @param {string} [shared] id of the joined slot
  * @returns {import('./assemble.js').TextureSlot[]} the general slot first, then the ones apart
  */
-export function mergeGeneral(pieces, slots) {
-  const cabSlot = slots.find((s) => s.id === 'cab');
+export function mergeGeneral(pieces, slots, base = 'cab', shared = GENERAL_SLOT) {
+  const cabSlot = slots.find((s) => s.id === base);
   if (!cabSlot) return slots;
   const piecesOf = (/** @type {string} */ id) => pieces.filter((p) => p.paintSlot === id);
-  const cab = coverage(piecesOf('cab'));
+  const cab = coverage(piecesOf(base));
 
   const beside = slots.filter((slot) => {
     if (slot === cabSlot) return true;
@@ -75,7 +78,6 @@ export function mergeGeneral(pieces, slots) {
   });
 
   const parts = beside.map((s) => s.id);
-  for (const p of pieces)
-    if (p.paintSlot && parts.includes(p.paintSlot)) p.paintSlot = GENERAL_SLOT;
-  return [{ ...cabSlot, id: GENERAL_SLOT, parts }, ...slots.filter((s) => !beside.includes(s))];
+  for (const p of pieces) if (p.paintSlot && parts.includes(p.paintSlot)) p.paintSlot = shared;
+  return [{ ...cabSlot, id: shared, parts }, ...slots.filter((s) => !beside.includes(s))];
 }

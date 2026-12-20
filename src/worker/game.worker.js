@@ -21,12 +21,15 @@ serve(
     dealer: (truckId) => need().dealer(truckId),
     /** @param {string} truckId */
     paintJobs: (truckId) => need().paintJobsOf(truckId),
+    trailers: () => need().trailers(),
+    /** @param {string} owner */
+    trailerPaintJobs: (owner) => need().trailerPaintJobs(owner),
     /** @param {string} path */
     texture: (path) => need().texture(path),
     /** @param {string} path */
     cubemap: (path) => need().cubemap(path),
     workshop: () => need().workshop(),
-    /** @param {string} truckId @param {{ cabinId: string, chassisId: string, accessoryFiles: string[] }} selection */
+    /** @param {string} truckId @param {{ cabinId: string, chassisId: string, accessoryFiles: string[], trailerId?: string }} selection */
     build: (truckId, selection) => need().build(truckId, selection),
     /** @param {string} truckId @param {{ cabinId: string, chassisId: string, file: string }} selection */
     preview: (truckId, selection) => need().preview(truckId, selection),

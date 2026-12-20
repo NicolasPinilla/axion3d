@@ -62,7 +62,10 @@ async function setup() {
       [`${V}/chassis.pmd`]: buildPmd(['/material/plastic.mat']),
       [`${V}/chassis.pmg`]: buildPmg({
         ...tri(),
-        locators: [{ name: 'sideskirt', pos: [0, 5, 0] }],
+        locators: [
+          { name: 'sideskirt', pos: [0, 5, 0] },
+          { name: 'hook_t', pos: [0, 1, 2] },
+        ],
       }),
       [`${V}/mirror.pmd`]: buildPmd(['/material/paint.mat']),
       [`${V}/mirror.pmg`]: buildPmg({
@@ -78,6 +81,24 @@ async function setup() {
       }),
       [`${V}/skirt.pmd`]: buildPmd(['/material/plastic.mat']),
       [`${V}/skirt.pmg`]: buildPmg(tri()),
+      'trl/chassis.sii': sii('accessory_chassis_data', 'c.trl', { model: '/trl/chassis.pmd' }),
+      'trl/body.sii': sii('accessory_trailer_body_data', 'b.trl', { model: '/trl/body.pmd' }),
+      'trl/bumper.sii': sii('accessory_addon_data', 'r.trl', {
+        exterior_model: `/${V}/skirt.pmd`,
+      }),
+      'trl/tire.sii': sii('accessory_wheel_data', 't.trl', { model: `/${V}/skirt.pmd` }),
+      'trl/chassis.pmd': buildPmd(['/material/plastic.mat']),
+      'trl/chassis.pmg': buildPmg({
+        ...tri(),
+        locators: [
+          { name: 'hook', pos: [0, 1, -5] },
+          { name: 'body', pos: [0, 2, 0] },
+          { name: 'r_bumper', pos: [0, 0, 6] },
+          { name: 'wheel_r_2', pos: [1, 0.5, 3] },
+        ],
+      }),
+      'trl/body.pmd': buildPmd(['/material/paint.mat']),
+      'trl/body.pmg': buildPmg({ ...tri(), uvSets: [uv] }),
       'material/paint.mat': mat('eut2.truckpaint.tsnmapuv.rfx', '/m/carpaint_color.tobj'),
       'material/plastic.mat': mat('eut2.dif.rfx', '/m/plastic_base.tobj'),
       'material/shadow.mat': mat('eut2.shadowonly.rfx', '/m/x.tobj'),
@@ -137,6 +158,39 @@ describe('assembleTruck', () => {
       accessories,
     });
     expect(model.missing).toEqual(['nohost']);
+  });
+
+  it('couples a trailer by its king pin, painted apart from the truck', async () => {
+    const { vfs, locale, config } = await setup();
+    const trailer = /** @type {import('../catalog/trailers.js').Trailer} */ (
+      /** @type {unknown} */ ({
+        id: 'acme/full',
+        name: 'Curtain',
+        chassis: 'trl/chassis.sii',
+        body: 'trl/body.sii',
+        accessories: [
+          { file: 'trl/bumper.sii', slot: 'r_bumper' },
+          { file: 'trl/bumper.sii', slot: 'nowhere' },
+        ],
+        wheels: [{ file: 'trl/tire.sii', side: 'r', offset: 2 }],
+      })
+    );
+    const model = await assembleTruck(vfs, locale, config, {
+      cabinId: 'c1',
+      chassisId: 'h1',
+      accessories: [],
+      trailer,
+    });
+    const at = (/** @type {string} */ group) => [
+      ...(model.pieces.find((p) => p.group === group)?.positions.slice(0, 3) ?? []),
+    ];
+    // fifth wheel at z = 2, king pin at z = -5: the trailer moves 7 back
+    expect(at('trailer_chassis')).toEqual([0, 0, 7]);
+    expect(at('trailer_body')).toEqual([0, 2, 7]);
+    expect(at('trailer_r_bumper')).toEqual([0, 0, 13]);
+    expect(at('trailer_wheels')).toEqual([1, 0.5, 10]);
+    expect(model.slots.map((s) => s.id)).toEqual(['general', 'trailer_general']);
+    expect(model.missing).toEqual(['trailer_nowhere']);
   });
 
   it('can build just one mount point, still placed where it sits on the truck', async () => {

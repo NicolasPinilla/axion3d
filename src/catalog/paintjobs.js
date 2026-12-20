@@ -21,10 +21,11 @@ const WHITE = /** @type {import('../ets2/paintmix.js').Color} */ ([1, 1, 1]);
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {import('./locale.js').Locale} locale
  * @param {string} truckId
+ * @param {string} [root] where the vehicle is defined; trailers have their own
  * @returns {Promise<PaintJob[]>}
  */
-export async function listPaintJobs(vfs, locale, truckId) {
-  const dir = `def/vehicle/truck/${truckId}/paint_job`;
+export async function listPaintJobs(vfs, locale, truckId, root = 'def/vehicle/truck') {
+  const dir = `${root}/${truckId}/paint_job`;
   const files = ((await vfs.list(dir))?.files ?? []).filter((f) => f.endsWith('.sii'));
   /** Many paint jobs share one `.sui` of settings. @type {Map<string, Promise<string | null>>} */
   const texts = new Map();

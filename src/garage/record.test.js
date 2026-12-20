@@ -52,6 +52,11 @@ describe('resolveRecord', () => {
 });
 
 describe('backup', () => {
+  it('keeps the trailer of a truck saved with one', async () => {
+    const [back] = await fromBackup(await toBackup([{ ...record(), trailerId: 'scs/curtain' }]));
+    expect(back.trailerId).toBe('scs/curtain');
+  });
+
   it('brings back the trucks and their images unchanged', async () => {
     const [back] = await fromBackup(await toBackup([record()]));
     expect({ ...back, images: [] }).toEqual({ ...record(), images: [] });

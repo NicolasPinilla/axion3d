@@ -19,6 +19,7 @@
  * @property {string} cabinId
  * @property {string} chassisId
  * @property {Map<string, { file: string }>} selection
+ * @property {string} [trailerId]
  */
 
 /**
@@ -27,7 +28,8 @@
  * @param {string} group
  * @returns {string} "" when nothing is mounted there
  */
-export function partKey({ truckId, cabinId, chassisId, selection }, group) {
+export function partKey({ truckId, cabinId, chassisId, selection, trailerId }, group) {
+  if (group.startsWith('trailer_')) return trailerId ? `${trailerId}|${group}` : '';
   if (group === 'cab') return `${truckId}|cab|${cabinId}`;
   if (group === 'chassis') return `${truckId}|chassis|${chassisId}`;
   return selection.get(group)?.file ?? '';

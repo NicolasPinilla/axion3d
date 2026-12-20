@@ -6,7 +6,7 @@
 /**
  * The texture a file is meant for, from its name: "general.png", "cab_uv_4096x4096.png" or what the
  * app downloads ("axion3d_<truck>_general_uv_8192x8192.png"). The name of a part that shares a
- * texture counts as that texture.
+ * texture counts as that texture. A file named for the trailer never lands on the truck.
  * @param {string} fileName
  * @param {Slot[]} slots textures of the truck on screen
  * @returns {string | null}
@@ -21,6 +21,7 @@ export function matchSlot(fileName, slots) {
     .flatMap((slot) => [slot.id, ...(slot.parts ?? [])].map((name) => ({ slot: slot.id, name })))
     .filter(({ name }) => {
       const part = name.toLowerCase();
+      if (base.includes('trailer_') && !part.startsWith('trailer_')) return false;
       return base === part || base.endsWith(`_${part}`) || base.endsWith(`-${part}`);
     });
   return fits.sort((a, b) => b.name.length - a.name.length)[0]?.slot ?? null;

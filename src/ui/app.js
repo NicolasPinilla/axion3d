@@ -24,6 +24,9 @@ import { T } from './strings.js';
  * @typedef {import('../catalog/truck-config.js').TruckConfig} TruckConfig
  * @typedef {import('../catalog/truck-config.js').Accessory} Accessory
  * @typedef {import('../catalog/trucks.js').Truck} Truck
+ * @typedef {'truck' | 'trailer'} PaintTarget
+ * @typedef {{ key: string, jobs: import('../catalog/paintjobs.js').PaintJob[] | null, query: string, shown: number, chosen: import('../catalog/paintjobs.js').PaintJob | null, busy: boolean }} PaintState
+ *   the game's paint jobs of the truck or of the trailer; `key` says whose they are
  *
  * @typedef {{
  *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
@@ -39,7 +42,8 @@ import { T } from './strings.js';
  *   guides: boolean, exporting: boolean, picker: string | null,
  *   slot: string | null, point: { slot: string, u: number, v: number } | null,
  *   showUv: boolean, deskClosed: boolean,
- *   paint: { truckId: string, jobs: import('../catalog/paintjobs.js').PaintJob[] | null, query: string, shown: number, chosen: import('../catalog/paintjobs.js').PaintJob | null, busy: boolean },
+ *   trailers: import('../catalog/trailers.js').Trailer[], trailerId: string,
+ *   paintTarget: PaintTarget, paint: PaintState, trailerPaint: PaintState,
  * }} State
  */
 
@@ -60,6 +64,16 @@ function icon(path) {
 }
 
 const DESK_KEY = 'axion3d-desk-closed';
+
+/** @returns {PaintState} */
+const newPaint = () => ({
+  key: '',
+  jobs: null,
+  query: '',
+  shown: 60,
+  chosen: null,
+  busy: false,
+});
 
 /** Mounts the whole app inside `root`. @param {HTMLElement} root */
 export function startApp(root) {
@@ -101,14 +115,11 @@ export function startApp(root) {
     point: null,
     showUv: true,
     deskClosed: localStorage.getItem(DESK_KEY) === '1',
-    paint: {
-      truckId: '',
-      jobs: null,
-      query: '',
-      shown: 60,
-      chosen: null,
-      busy: false,
-    },
+    trailers: [],
+    trailerId: '',
+    paintTarget: 'truck',
+    paint: newPaint(),
+    trailerPaint: newPaint(),
   };
   /** @type {Viewer | null} */
   let viewer = null;
@@ -295,7 +306,9 @@ export function startApp(root) {
       // a part you can paint opens its texture; one you cannot, the choice of accessory
       const { group, slotId } = pick;
       if (slotId) showTexture(slotId, pick.uv);
-      else if (group !== 'cab' && group !== 'chassis') showAccessory(group);
+      // the trailer comes as the dealer sells it: it has no parts to swap
+      else if (group !== 'cab' && group !== 'chassis' && !group.startsWith('trailer_'))
+        showAccessory(group);
       const label = `${slotLabel(group)} · ${state.model?.groups.find((g) => g.id === group)?.label ?? group}`;
       // the example and the game's paints have no pixels of their own: count on the template
       const pixel =
@@ -496,7 +509,49 @@ export function startApp(root) {
             ),
           ),
         ),
+        trailerField(),
       );
+    }
+
+    function trailerField() {
+      /** @type {Map<string, State['trailers']>} */
+      const byBrand = new Map();
+      for (const t of state.trailers) byBrand.set(t.brand, [...(byBrand.get(t.brand) ?? []), t]);
+      return h(
+        'label',
+        { class: 'field' },
+        h('span', {}, T.trailer),
+        h(
+          'select',
+          {
+            id: 'trailer-select',
+            disabled: !state.trailers.length,
+            onChange: (/** @type {Event} */ e) =>
+              selectTrailer(/** @type {HTMLSelectElement} */ (e.target).value),
+          },
+          h('option', { value: '' }, T.noTrailer),
+          [...byBrand].map(([brand, list]) =>
+            h(
+              'optgroup',
+              { label: brand },
+              list.map((t) =>
+                h('option', { value: t.id, selected: t.id === state.trailerId }, t.name),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    /** @param {string} id "" uncouples */
+    function selectTrailer(id) {
+      state.trailerId = id;
+      state.paintTarget = id ? 'trailer' : 'truck';
+      // its texture comes up in the panel; without trailer the truck's first one does
+      state.slot = id ? 'trailer_general' : null;
+      state.point = null;
+      closePicker();
+      void rebuild();
     }
 
     function renderTabs() {
@@ -637,7 +692,11 @@ export function startApp(root) {
     // ---- texture panel ---------------------------------------------------------------------
     function renderDeskPanel() {
       const slots = state.model?.slots ?? [];
-      const slot = slots.find((s) => s.id === state.slot) ?? slots[0];
+      // a trailer without a shared texture shows the first one it has
+      const slot =
+        slots.find((s) => s.id === state.slot) ??
+        slots.find((s) => state.slot?.startsWith('trailer_') && s.id.startsWith('trailer_')) ??
+        slots[0];
       const id = slot?.id ?? '';
       const image = state.images.get(id);
       // a paint of the game goes by its name, not by the file made to show it
@@ -699,31 +758,46 @@ export function startApp(root) {
     }
 
     // ---- game paint jobs ---------------------------------------------------------------
-    /** The slot a paint job covers: the shared one, or the cab's own. */
-    function paintSlot() {
+    /** The slot a paint job covers: the shared one, or the cab's or body's own. */
+    function paintSlot(/** @type {PaintTarget} */ target) {
       const slots = state.model?.slots ?? [];
-      return (
-        (slots.find((s) => s.id === 'general') ?? slots.find((s) => s.id === 'cab'))?.id ?? null
-      );
+      const wanted =
+        target === 'trailer'
+          ? ['trailer_general', 'trailer_body', 'trailer_chassis']
+          : ['general', 'cab'];
+      return wanted.find((id) => slots.some((s) => s.id === id)) ?? null;
     }
 
-    function cabinUnit() {
-      return state.config?.cabins.find((c) => c.id === state.cabinId)?.unit ?? '';
+    const paintOf = (/** @type {PaintTarget} */ target) =>
+      target === 'trailer' ? state.trailerPaint : state.paint;
+
+    /** The definitions a paint job can be made for: the cabin, or the trailer's chassis and body. */
+    function paintUnits(/** @type {PaintTarget} */ target) {
+      if (target === 'trailer')
+        return state.trailers.find((t) => t.id === state.trailerId)?.units ?? [];
+      return [state.config?.cabins.find((c) => c.id === state.cabinId)?.unit ?? ''];
     }
 
-    /** Reads the truck's paint jobs once; none goes on by itself, so the example texture shows. */
-    function ensurePaintJobs() {
-      const paint = state.paint;
-      if (paint.truckId === state.truckId) return;
-      const truck = state.truckId;
-      Object.assign(paint, { truckId: truck, jobs: null, chosen: null, query: '', shown: 60 });
-      viewer?.setSolidColor(null);
+    /** Whose paint jobs apply: the truck model or the kind of trailer. */
+    function paintKey(/** @type {PaintTarget} */ target) {
+      if (target === 'truck') return state.truckId;
+      return state.trailers.find((t) => t.id === state.trailerId)?.owner ?? '';
+    }
+
+    /** Reads the paint jobs once; none goes on by itself, so the example texture shows. */
+    function ensurePaintJobs(/** @type {PaintTarget} */ target) {
+      const paint = paintOf(target);
+      const key = paintKey(target);
+      if (paint.key === key) return;
+      Object.assign(paint, newPaint(), { key });
+      viewer?.setSolidColor(null, target === 'trailer');
+      if (!key) return;
       game
-        .call('paintJobs', truck)
+        .call(target === 'trailer' ? 'trailerPaintJobs' : 'paintJobs', key)
         .then((/** @type {import('../catalog/paintjobs.js').PaintJob[]} */ jobs) => {
-          if (paint.truckId !== truck) return;
+          if (paint.key !== key) return;
           paint.jobs = jobs;
-          const slot = paintSlot();
+          const slot = paintSlot(target);
           if (slot && state.images.get(slot)?.game) textures.resetImage(slot);
           if (state.tab === 'paint') renderBody();
         })
@@ -731,18 +805,27 @@ export function startApp(root) {
     }
 
     function renderPaintTab() {
-      const paint = state.paint;
-      const unit = cabinUnit();
-      // the list is read once the truck is built; until then there is none to show
-      const jobs = paint.truckId === state.truckId ? paint.jobs : null;
-      const fits = jobs?.filter((j) => !j.cabins.length || j.cabins.includes(unit)) ?? null;
+      const target = state.trailerId ? state.paintTarget : 'truck';
+      const paint = paintOf(target);
+      const units = paintUnits(target);
+      // the list is read once the model is built; until then there is none to show
+      const jobs = paint.key === paintKey(target) ? paint.jobs : null;
+      const fits =
+        jobs?.filter((j) => !j.cabins.length || j.cabins.some((c) => units.includes(c))) ?? null;
       renderPaint(bodyRoot, {
         jobs: fits,
         query: paint.query,
         shown: paint.shown,
         chosen: paint.chosen,
         busy: paint.busy,
-        canPaint: paintSlot() !== null || state.building,
+        canPaint: paintSlot(target) !== null || state.building,
+        trailer: target === 'trailer',
+        onTarget: state.trailerId
+          ? (next) => {
+              state.paintTarget = next;
+              renderBody();
+            }
+          : null,
         onQuery: (query) => {
           paint.query = query;
           paint.shown = 60;
@@ -754,12 +837,12 @@ export function startApp(root) {
         },
         onPick: (job) => {
           paint.chosen = job;
-          void applyPaint();
+          void applyPaint(target);
         },
         onClear: () => {
           paint.chosen = null;
-          viewer?.setSolidColor(null);
-          const slot = paintSlot();
+          viewer?.setSolidColor(null, target === 'trailer');
+          const slot = paintSlot(target);
           if (slot) textures.resetImage(slot);
           renderBody();
         },
@@ -778,10 +861,10 @@ export function startApp(root) {
     }
 
     /** Mixes the chosen job's mask with its colors and puts the result on the cab. */
-    async function applyPaint() {
-      const paint = state.paint;
+    async function applyPaint(/** @type {PaintTarget} */ target) {
+      const paint = paintOf(target);
       const job = paint.chosen;
-      const slot = paintSlot();
+      const slot = paintSlot(target);
       if (!job || !slot) return;
       paint.busy = true;
       renderBody();
@@ -810,7 +893,7 @@ export function startApp(root) {
           );
           const placed = state.images.get(slot);
           if (placed) placed.game = true;
-          viewer?.setSolidColor(colorToHex(job.base));
+          viewer?.setSolidColor(colorToHex(job.base), target === 'trailer');
           renderDeskPanel();
         }
       } catch (e) {
@@ -874,6 +957,15 @@ export function startApp(root) {
         state.config = config;
         state.cabinId = setup.cabinId;
         state.chassisId = setup.chassisId;
+        // a saved truck brings its trailer; a dealer's leaves the one on screen
+        if (images) {
+          const { trailerId = '' } = /** @type {import('../garage/record.js').TruckRecord} */ (
+            setup
+          );
+          const known = state.trailers.some((t) => t.id === trailerId);
+          if (trailerId && !known) showError(T.trailerGone);
+          state.trailerId = known ? trailerId : '';
+        }
         if ('markers' in setup || images) {
           // a saved truck brings its own points; drop the ones on screen for its parts
           const saved =
@@ -1068,6 +1160,7 @@ export function startApp(root) {
           cabinId: state.cabinId,
           chassisId: state.chassisId,
           accessoryFiles: [...state.selection.values()].map((a) => a.file),
+          trailerId: state.trailerId,
         });
         if (id !== state.buildId) return; // a newer request replaced this one
         state.model = model;
@@ -1084,7 +1177,8 @@ export function startApp(root) {
         if (model.missing.length) showError(T.missingHosts(model.missing.map(slotLabel)));
         renderPanels();
         refreshPicker();
-        ensurePaintJobs();
+        ensurePaintJobs('truck');
+        ensurePaintJobs('trailer');
         if (state.pendingFocus) {
           viewer?.focusGroup(state.pendingFocus);
           state.pendingFocus = null;
@@ -1118,7 +1212,8 @@ export function startApp(root) {
       slots: () => state.model?.slots ?? [],
       load: (slotId, file) => {
         // the user's file wins over a paint job still being mixed for the same texture
-        if (slotId === paintSlot()) state.paint.chosen = null;
+        for (const target of /** @type {const} */ (['truck', 'trailer']))
+          if (slotId === paintSlot(target)) paintOf(target).chosen = null;
         return textures.loadImage(slotId, file, true);
       },
       onChange: () => renderDeskPanel(),
@@ -1131,6 +1226,13 @@ export function startApp(root) {
     });
     renderSidebar();
     void garage.refresh();
+    game
+      .call('trailers')
+      .then((list) => {
+        state.trailers = list;
+        renderHead();
+      })
+      .catch((e) => showError(e instanceof Error ? e.message : T.genericError));
     const first = state.trucks.find((t) => t.id === 'volvo.fh_2024') ?? state.trucks[0];
     if (first) await selectTruck(first.id);
   }

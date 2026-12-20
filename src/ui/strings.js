@@ -29,6 +29,9 @@ export const T = {
   truck: 'Camión',
   cabin: 'Cabina',
   chassis: 'Chasis',
+  trailer: 'Remolque',
+  noTrailer: 'Sin remolque',
+  trailerGone: 'El remolque guardado ya no está en el juego.',
   dlc: 'DLC',
   accessories: 'Accesorios',
   none: '— ninguno —',
@@ -96,7 +99,10 @@ export const T = {
   },
   paintHint:
     'Las pinturas de fábrica y de tus DLC para esta cabina. Son de referencia: se ven con los colores del juego y no se editan.',
+  paintHintTrailer:
+    'Las pinturas del juego para este remolque. Son de referencia: se ven con los colores del juego y no se editan.',
   paintNoCab: 'Este camión no tiene una cabina que se pueda pintar.',
+  paintNoTrailer: 'Este remolque no tiene una superficie que se pueda pintar.',
   paintLoading: 'Leyendo las pinturas del juego…',
   paintSearch: 'Buscar pintura',
   paintCount: (/** @type {number} */ n) => `${n} pinturas`,

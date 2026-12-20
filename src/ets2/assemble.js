@@ -2,6 +2,7 @@ import { loadSii } from '../sii/sii.js';
 import { mergeGeneral } from './general.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
 import { parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
+import { coupleTrailer, TRAILER } from './trailer.js';
 import { windOutward } from './winding.js';
 
 /** Template size used for every texture slot until the user loads an image. */
@@ -91,11 +92,11 @@ function boxOf(list) {
 
 /**
  * Assemble the 3D model of a truck setup: cabin, chassis and the chosen accessories, each
- * accessory hung on the locator named after its mount point.
+ * accessory hung on the locator named after its mount point. A trailer is coupled behind it.
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {import('../catalog/locale.js').Locale} locale
  * @param {import('../catalog/truck-config.js').TruckConfig} config
- * @param {{ cabinId: string, chassisId: string, accessories: import('../catalog/truck-config.js').Accessory[], only?: string }} selection
+ * @param {{ cabinId: string, chassisId: string, accessories: import('../catalog/truck-config.js').Accessory[], only?: string, trailer?: import('../catalog/trailers.js').Trailer | null }} selection
  *   `only` keeps just the pieces of one mount point (used for previews of single accessories)
  * @returns {Promise<TruckModel>}
  */
@@ -103,7 +104,7 @@ export async function assembleTruck(
   vfs,
   locale,
   config,
-  { cabinId, chassisId, accessories, only },
+  { cabinId, chassisId, accessories, only, trailer },
 ) {
   const cabin = config.cabins.find((c) => c.id === cabinId);
   const chassis = config.chassis.find((c) => c.id === chassisId);
@@ -197,8 +198,7 @@ export async function assembleTruck(
       missing.push(accessory.slot);
       continue;
     }
-    const host = [...rotationMatrix(locator.rotation), ...locator.position];
-    await addModel(await loadModel(pmdPath), accessory.slot, accessory.name, host);
+    await addModel(await loadModel(pmdPath), accessory.slot, accessory.name, hostOf(locator));
   }
 
   // wheels: tire, rim parts and nuts of the setup the truck is sold with, on every wheel locator
@@ -223,9 +223,8 @@ export async function assembleTruck(
     for (const locator of locators) {
       const side = /^wheel_([fr])_/.exec(locator.name)?.[1];
       if (!side) continue;
-      const host = [...rotationMatrix(locator.rotation), ...locator.position];
       for (const model of wheelParts.get(side) ?? [])
-        await addModel(model, 'wheels', 'Ruedas', host, true);
+        await addModel(model, 'wheels', 'Ruedas', hostOf(locator), true);
     }
   }
   // right-hand drive interiors are mirrored: take them only for a cabin built that way
@@ -260,6 +259,10 @@ export async function assembleTruck(
       }
     }
   }
+  if (trailer && !only) {
+    const rig = { vfs, trailer, truckLocators: locators, loadModel, addModel, hostOf };
+    missing.push(...(await coupleTrailer(rig)));
+  }
   // a piece of the interior whose middle lies outside the cabin does not belong in it
   const shell = boxOf(pieces.filter((p) => p.group === 'cab'));
   const kept = shell
@@ -276,7 +279,26 @@ export async function assembleTruck(
         );
       })
     : pieces;
-  return { pieces: kept, slots: only ? slots : mergeGeneral(kept, slots), groups, missing };
+  if (only) return { pieces: kept, slots, groups, missing };
+  // truck and trailer are painted apart: each gets its own shared texture
+  const towed = slots.filter((s) => s.id.startsWith(TRAILER));
+  const textures = [
+    ...mergeGeneral(
+      kept,
+      slots.filter((s) => !towed.includes(s)),
+    ),
+    ...mergeGeneral(kept, towed, `${TRAILER}body`, `${TRAILER}general`),
+  ];
+  return { pieces: kept, slots: textures, groups, missing };
+}
+
+/**
+ * Where a model hung on a locator goes, as `transform` takes it.
+ * @param {import('./pmg.js').PmgLocator} locator
+ * @param {number[]} [offset] added to the position
+ */
+function hostOf(locator, offset = [0, 0, 0]) {
+  return [...rotationMatrix(locator.rotation), ...locator.position.map((v, i) => v + offset[i])];
 }
 
 /**

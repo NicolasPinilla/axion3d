@@ -42,6 +42,7 @@ export function garageActions({ state, root, render, showError, open, markers })
       chassisId: state.chassisId,
       accessoryFiles: [...state.selection.values()].map((a) => a.file),
       markers: markers(),
+      ...(state.trailerId && { trailerId: state.trailerId }),
       // only the images of textures the truck has now
       images: (state.model?.slots ?? []).flatMap((slot) => {
         const image = state.images.get(slot.id);

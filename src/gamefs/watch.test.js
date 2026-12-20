@@ -16,6 +16,14 @@ describe('matchSlot', () => {
     expect(matchSlot('mi-skin-general.webp', slots)).toBe('general');
   });
 
+  it('keeps a picture named for the trailer off the truck', () => {
+    const general = [{ id: 'general' }];
+    expect(matchSlot('trailer_general.png', general)).toBeNull();
+    expect(matchSlot('trailer_general.png', [...general, { id: 'trailer_general' }])).toBe(
+      'trailer_general',
+    );
+  });
+
   it('prefers the longest slot and ignores names that only contain one', () => {
     expect(matchSlot('f_fender_chs.png', slots)).toBe('f_fender_chs');
     expect(matchSlot('cabecera.png', slots)).toBeNull();

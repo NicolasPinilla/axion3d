@@ -12,7 +12,9 @@ import { T } from './strings.js';
  * @property {number} shown how many cards to draw
  * @property {PaintJob | null} chosen
  * @property {boolean} busy
- * @property {boolean} canPaint false when the truck has no paintable cab
+ * @property {boolean} canPaint false when there is nothing paintable
+ * @property {boolean} trailer the trailer's paint jobs are on show
+ * @property {((target: 'truck' | 'trailer') => void) | null} onTarget null without a trailer
  * @property {(query: string) => void} onQuery
  * @property {() => void} onMore
  * @property {(job: PaintJob) => void} onPick
@@ -39,7 +41,32 @@ function swatch(job) {
  */
 export function renderPaint(root, view) {
   clear(root);
-  if (!view.canPaint) return void root.append(h('p', { class: 'hint' }, T.paintNoCab));
+  const { onTarget } = view;
+  if (onTarget) {
+    root.append(
+      h(
+        'div',
+        { class: 'tabstrip', role: 'tablist' },
+        /** @type {const} */ (['truck', 'trailer']).map((target) => {
+          const on = view.trailer === (target === 'trailer');
+          return h(
+            'button',
+            {
+              class: `chip${on ? ' on' : ''}`,
+              role: 'tab',
+              'aria-selected': String(on),
+              onClick: () => onTarget(target),
+            },
+            T[target],
+          );
+        }),
+      ),
+    );
+  }
+  if (!view.canPaint)
+    return void root.append(
+      h('p', { class: 'hint' }, view.trailer ? T.paintNoTrailer : T.paintNoCab),
+    );
   if (!view.jobs) return void root.append(h('p', { class: 'hint' }, T.paintLoading));
 
   const query = view.query.trim().toLowerCase();
@@ -58,7 +85,7 @@ export function renderPaint(root, view) {
   );
   search.addEventListener('input', () => view.onQuery(search.value));
 
-  root.append(h('p', { class: 'hint' }, T.paintHint), search);
+  root.append(h('p', { class: 'hint' }, view.trailer ? T.paintHintTrailer : T.paintHint), search);
 
   const chosen = view.chosen;
   if (chosen) {

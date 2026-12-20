@@ -16,6 +16,7 @@
  * @property {string[]} accessoryFiles
  * @property {SavedImage[]} images
  * @property {import('../viewer/markers.js').Marker[]} [markers] missing in older saves
+ * @property {string} [trailerId] missing without a trailer
  */
 
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -132,6 +133,7 @@ export async function fromBackup(json) {
       accessoryFiles: t.accessoryFiles.map(text),
       images: t.images.map(readImage),
       markers: (t.markers ?? []).map(readMarker),
+      ...(t.trailerId ? { trailerId: text(t.trailerId) } : {}),
     }));
   } catch {
     throw invalid();

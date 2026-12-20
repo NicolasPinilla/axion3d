@@ -20,6 +20,18 @@ export const CATEGORIES = [
 const LABELS = new Map(
   Object.entries({
     general: 'General',
+    body: 'Carrocería',
+    chs_f_l: 'Lateral del chasis izquierdo',
+    chs_f_r: 'Lateral del chasis derecho',
+    chs_r_l: 'Chasis trasero izquierdo',
+    chs_r_r: 'Chasis trasero derecho',
+    f_body: 'Frontal de carrocería',
+    l_body: 'Lado izquierdo de carrocería',
+    r_body: 'Lado derecho de carrocería',
+    rear_body: 'Puertas traseras',
+    r_banner: 'Rótulo trasero',
+    markers: 'Luces de gálibo',
+    wheels: 'Ruedas',
     cab: 'Cabina',
     chassis: 'Chasis',
     f_bumper: 'Parachoques delantero',
@@ -132,6 +144,7 @@ export function categoryOf(slot) {
 
 /** @param {string} slot @returns {string} */
 export function slotLabel(slot) {
+  if (slot.startsWith('trailer_')) return `Remolque · ${slotLabel(slot.slice(8))}`;
   return LABELS.get(slot) ?? slot.replace(/_/g, ' ');
 }
 
