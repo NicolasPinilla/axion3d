@@ -43,6 +43,7 @@ export function parseMat(text) {
 /**
  * @typedef {object} MaterialLook
  * @property {boolean} paintable the piece takes the user's skin (truckpaint effect)
+ * @property {boolean} [altUv] the skin goes on the piece's second UV set
  * @property {boolean} skip not drawn (shadow helpers, overlays)
  * @property {string} color approximate color for non-paintable pieces
  * @property {number} opacity
@@ -97,6 +98,7 @@ export function classifyMaterial(mat) {
   const metal = /alu|metal|chrome/.test(s);
   return {
     paintable,
+    altUv: effect.includes('altuv'),
     skip,
     color,
     opacity,

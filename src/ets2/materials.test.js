@@ -46,6 +46,11 @@ describe('classifyMaterial', () => {
   /** @param {string} effect @param {string[]} [sources] */
   const c = (effect, sources = []) => classifyMaterial({ effect, sources, diffuse: null });
 
+  it('knows the paint that goes on the second UV set', () => {
+    expect(c('eut2.truckpaint.tsnmapuv.airbrush.altuv.rfx').altUv).toBe(true);
+    expect(c('eut2.truckpaint.tsnmapuv.rfx').altUv).toBe(false);
+  });
+
   it('marks truckpaint effects as paintable', () => {
     expect(c('eut2.truckpaint.tsnmapuv.rfx')).toMatchObject({ paintable: true, skip: false });
   });

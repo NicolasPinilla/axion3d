@@ -155,7 +155,10 @@ export async function assembleTruck(
       if (look.skip) continue;
       const geo = pieceGeometry(model.pmg, piece);
       const sets = geo.uvSets.length;
-      const paintUv = look.paintable && !fixed && sets > 0 ? geo.uvSets[sets >= 3 ? 1 : 0] : null;
+      const paintUv =
+        look.paintable && !fixed && sets > 0
+          ? geo.uvSets[sets >= 3 || (look.altUv && sets === 2) ? 1 : 0]
+          : null;
       if (paintUv && !slots.some((s) => s.id === group)) {
         slots.push({ id: group, label, width: DEFAULT_SLOT_SIZE, height: DEFAULT_SLOT_SIZE });
       }
