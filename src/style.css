@@ -237,55 +237,108 @@ select:hover {
 .topbar {
   flex: none;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 18px;
-  height: 56px;
+  min-height: 56px;
   padding: 0 16px;
   border-bottom: 1px solid var(--rule);
   background: var(--bg);
 }
 
-.topbar-note {
-  font-size: 12px;
-  color: var(--muted);
-  padding-left: 18px;
-  border-left: 1px solid var(--rule);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* what truck is on the table: one line of drop-downs */
+.setup,
+.setup .pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.setup .field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.setup select {
+  width: auto;
+  max-width: 15rem;
+  padding: 6px 8px;
 }
 
 .workspace {
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: 336px minmax(0, 1fr) clamp(340px, 28vw, 440px);
   grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
 
+.workspace.desk-closed {
+  grid-template-columns: 336px minmax(0, 1fr) 48px;
+}
+
 .sidebar {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   overflow: hidden;
   border-right: 1px solid var(--rule);
   background: var(--bg);
 }
 
-.side-head {
-  flex: none;
-  padding: 16px 16px 0;
+/* the sections: a column of drawn icons with their names */
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 4px;
+  border-right: 1px solid var(--rule);
+}
+
+.rail-tab {
   display: grid;
-  gap: 10px;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
 }
 
-.side-head .field {
-  margin: 0;
+.rail-tab:hover {
+  color: var(--text);
 }
 
-.side-body {
-  flex: 1;
+.rail-tab.on {
+  color: var(--accent);
+  background: var(--panel-2);
+}
+
+.rail-tab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.rail-icon svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.side-body,
+.desk {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
@@ -294,9 +347,104 @@ select:hover {
   scrollbar-color: var(--line) transparent;
 }
 
-.stage {
-  position: relative;
+.side-body > h3:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+
+/* the texture in 2D */
+.desk {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--panel);
+  border-left: 1px solid var(--rule);
+}
+
+.desk > * {
+  flex: none;
   min-width: 0;
+  margin: 0;
+}
+
+.desk-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.desk h2 {
+  font-family: var(--display);
+  font-size: 12px;
+}
+
+.desk-closed .desk {
+  padding: 8px 6px;
+}
+
+.desk-closed .desk-toggle {
+  writing-mode: vertical-rl;
+  padding: 14px 8px;
+}
+
+.desk-canvas {
+  border: 1px solid var(--rule-strong);
+  background: #0a0e13;
+  aspect-ratio: 1;
+}
+
+.desk-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.desk-canvas.drop {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+}
+
+.desk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.desk-templates {
+  display: grid;
+  gap: 10px;
+}
+
+.desk-templates h3 {
+  margin: 8px 0 0;
+}
+
+.desk .field {
+  margin: 0;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.top-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.stage {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.stage-view {
+  position: relative;
   min-height: 0;
 }
 
@@ -311,21 +459,15 @@ select:hover {
   height: 100%;
 }
 
-/* the bar over the truck: three groups on frosted glass */
+/* the bar under the truck: three groups */
 .toolbar {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
   align-items: stretch;
-  pointer-events: none;
-}
-
-.toolbar > * {
-  pointer-events: auto;
+  padding: 6px;
+  border-top: 1px solid var(--rule);
 }
 
 .tool-group {
@@ -346,17 +488,17 @@ select:hover {
   border: 0;
   border-radius: 0;
   font-weight: 500;
-  padding: 8px 11px;
+  padding: 7px 7px;
 }
 
 .tool-group .check {
-  padding: 6px 11px;
+  padding: 5px 6px;
   align-self: stretch;
 }
 
 .tool-group .check select {
   width: auto;
-  padding: 2px 6px;
+  padding: 2px 0;
   border-color: transparent;
   background: transparent;
 }
@@ -371,15 +513,18 @@ select:hover {
 .pick-info {
   position: absolute;
   left: 12px;
-  bottom: 12px;
+  top: 12px;
   max-width: min(32rem, calc(100% - 24px));
   background: var(--glass);
   backdrop-filter: blur(12px);
   border: 1px solid var(--rule);
-  border-left: 2px solid var(--accent);
   padding: 10px 14px;
   font-size: 12px;
   line-height: 1.55;
+}
+
+.pick-info .btn {
+  margin: 8px 8px 0 0;
 }
 
 .toast {
@@ -397,7 +542,7 @@ select:hover {
 
 .stage-loading {
   position: absolute;
-  top: 64px;
+  bottom: 12px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -421,23 +566,6 @@ select:hover {
 .vis {
   display: grid;
   gap: 6px;
-}
-
-.slot-row.drop {
-  border-color: var(--accent);
-  background: rgba(92, 200, 216, 0.08);
-}
-
-.slot-title {
-  display: grid;
-  gap: 2px;
-}
-
-.slot-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
 }
 
 /* ---- busy ---- */
@@ -477,14 +605,19 @@ select:hover {
   }
 }
 
-@media (max-width: 860px) {
-  .workspace {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 55fr) minmax(0, 45fr);
+/* not enough room for three columns: truck first, then the sections, then the texture */
+@media (max-width: 1100px) {
+  .workspace,
+  .workspace.desk-closed {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    overflow-y: auto;
   }
 
   .stage {
     order: -1;
+    height: 62vh;
   }
 
   .sidebar {
@@ -492,37 +625,35 @@ select:hover {
     border-top: 1px solid var(--rule);
   }
 
-  .topbar-note {
-    display: none;
+  .side-body,
+  .desk {
+    overflow: visible;
   }
 
-  /* on a phone the bar slides sideways instead of stacking over the truck */
-  .toolbar {
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
+  .desk {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
   }
 
-  .tool-group {
-    flex: none;
-    flex-wrap: nowrap;
+  .desk-canvas {
+    width: min(100%, 440px);
   }
 
-  .tool-group > * {
-    white-space: nowrap;
-  }
-
-  .pick-info {
-    left: 8px;
-    bottom: 8px;
-    padding: 8px 12px;
+  .desk-closed .desk-toggle {
+    writing-mode: horizontal-tb;
+    padding: 8px 14px;
+    align-self: flex-start;
   }
 
   .topbar {
     grid-template-columns: 1fr auto;
+    padding-block: 8px;
+    gap: 8px;
+  }
+
+  .setup {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
@@ -594,84 +725,12 @@ select:hover {
   white-space: nowrap;
 }
 
-/* ---- sidebar tabs and accessory cards ---- */
-.side-head .pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
+/* ---- tabs and accessory cards ---- */
 .tabstrip {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin: 4px 0 14px;
-}
-
-/* the main sections: a row of names on a rule, the open one underlined in cyan */
-.main-tabs {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 18px;
-  margin: 16px 16px 0;
-  padding: 0;
-  border-bottom: 1px solid var(--rule);
-}
-
-.main-tabs .chip {
-  font-size: 12px;
-  padding: 10px 0 9px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-}
-
-.main-tabs .chip:hover {
-  background: transparent;
-  color: var(--text);
-}
-
-.main-tabs .chip.on {
-  color: var(--text);
-  background: transparent;
-  border-bottom-color: var(--accent);
-  font-weight: 600;
-}
-
-.tabstrip.full {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.tabstrip.full .chip {
-  text-align: center;
-}
-
-.tpl-card {
-  position: sticky;
-  top: -14px;
-  z-index: 2;
-  display: grid;
-  gap: 10px;
-  margin: -14px -16px 14px;
-  padding: 14px 16px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
-}
-
-.tpl-card > * {
-  min-width: 0;
-}
-
-.tpl-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .field.inline {
@@ -797,10 +856,6 @@ details.how .hint {
   background: var(--panel);
 }
 
-.slot-row.focus {
-  border-color: var(--accent);
-}
-
 .acc-body {
   display: grid;
   gap: 6px;
@@ -911,7 +966,7 @@ details.how .hint {
 /* floating panel with the registration crosses of the landing's steps */
 .picker {
   position: absolute;
-  top: 64px;
+  top: 12px;
   right: 12px;
   bottom: 12px;
   width: min(440px, 56%);
@@ -1106,6 +1161,7 @@ input.text {
 
 .pj-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   margin: 6px 0 12px;
   border-top: 1px solid var(--rule);

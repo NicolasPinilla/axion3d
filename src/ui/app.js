@@ -3,21 +3,20 @@ import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from '../catalog/
 import { Viewer } from '../viewer/scene.js';
 import { STUDIO_CUBE } from '../viewer/ibl.js';
 import { nextNumber, partKey, visibleMarkers } from '../viewer/markers.js';
-import { zipStore } from '../util/zip.js';
 import { connect } from '../worker/rpc.js';
 import { PartPreviewer } from '../viewer/preview.js';
-import { fromBackup, resolveRecord, toBackup } from '../garage/record.js';
-import { deleteRecord, listRecords, putRecords } from '../garage/store.js';
+import { resolveRecord } from '../garage/record.js';
+import { pixelOf } from '../viewer/uvmath.js';
 import { renderAccessories } from './accessories-panel.js';
-import { renderGarage } from './garage-panel.js';
+import { garageActions } from './garage-actions.js';
 import { renderMarkers } from './markers-panel.js';
 import { renderPaint } from './paint-panel.js';
 import { colorToHex, mixPaint } from '../ets2/paintmix.js';
 import { clear, h } from './dom.js';
-import { fileSafe, saveBlob } from './download.js';
 import { renderPicker } from './part-picker.js';
 import { showLanding } from './landing.js';
-import { renderSlots, validateImage } from './slots-panel.js';
+import { decode, textureActions } from './texture-actions.js';
+import { DESK_SIZE, renderDesk } from './texture-desk.js';
 import { textureFolder } from './texture-folder.js';
 import { T } from './strings.js';
 
@@ -25,7 +24,42 @@ import { T } from './strings.js';
  * @typedef {import('../catalog/truck-config.js').TruckConfig} TruckConfig
  * @typedef {import('../catalog/truck-config.js').Accessory} Accessory
  * @typedef {import('../catalog/trucks.js').Truck} Truck
+ *
+ * @typedef {{
+ *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
+ *   selection: Map<string, Accessory>,
+ *   images: Map<string, { name: string, flipV: boolean, blob?: Blob, game?: boolean }>,
+ *   saved: import('../garage/record.js').TruckRecord[], confirming: string | null,
+ *   dealer: import('../catalog/dealer.js').DealerSetup[],
+ *   markers: import('../viewer/markers.js').Marker[], marking: boolean,
+ *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
+ *   tab: 'paint' | 'acc' | 'layers' | 'garage', category: string, focus: string | null, pendingFocus: string | null,
+ *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
+ *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
+ *   guides: boolean, exporting: boolean, picker: string | null,
+ *   slot: string | null, point: { slot: string, u: number, v: number } | null,
+ *   showUv: boolean, deskClosed: boolean,
+ *   paint: { truckId: string, jobs: import('../catalog/paintjobs.js').PaintJob[] | null, query: string, shown: number, chosen: import('../catalog/paintjobs.js').PaintJob | null, busy: boolean },
+ * }} State
  */
+
+/** Line icons of the section rail. */
+const ICONS = {
+  paint: 'M4 4h13v6H4zM17 7h3v6h-8v3M10.5 16h3v5h-3z',
+  acc: 'M14.5 6a4 4 0 0 0 5 5L11 19.5a2.1 2.1 0 0 1-3-3L16.5 8M14.5 6l2-2.5 4 4L18 9.5',
+  layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17l9 5 9-5',
+  garage: 'M5 3h14v18l-7-5-7 5z',
+};
+
+/** @param {string} path */
+function icon(path) {
+  const box = h('span', { class: 'rail-icon', 'aria-hidden': 'true' });
+  // a constant of this file, never user or game text
+  box.innerHTML = `<svg viewBox="0 0 24 24"><path d="${path}" /></svg>`;
+  return box;
+}
+
+const DESK_KEY = 'axion3d-desk-closed';
 
 /** Mounts the whole app inside `root`. @param {HTMLElement} root */
 export function startApp(root) {
@@ -34,22 +68,7 @@ export function startApp(root) {
   });
   const game = connect(worker);
 
-  /**
-   * @type {{
-   *   trucks: Truck[], config: TruckConfig | null, truckId: string, cabinId: string, chassisId: string,
-   *   selection: Map<string, Accessory>,
-   *   images: Map<string, { name: string, flipV: boolean, blob?: Blob, game?: boolean }>,
-   *   saved: import('../garage/record.js').TruckRecord[], confirming: string | null,
-   *   dealer: import('../catalog/dealer.js').DealerSetup[],
-   *   markers: import('../viewer/markers.js').Marker[], marking: boolean,
-   *   model: import('../ets2/assemble.js').TruckModel | null, buildId: number, building: boolean,
-   *   tab: 'acc' | 'paint' | 'tex' | 'layers' | 'garage', category: string, focus: string | null, pendingFocus: string | null,
-   *   notice: import('./accessories-panel.js').Notice | null, undo: Map<string, Accessory> | null,
-   *   thumbs: Map<string, HTMLCanvasElement>, mode: 'paint' | 'uv', templateSize: number,
-   *   guides: boolean, exporting: boolean, picker: string | null,
-   *   paint: { truckId: string, jobs: import('../catalog/paintjobs.js').PaintJob[] | null, query: string, shown: number, chosen: import('../catalog/paintjobs.js').PaintJob | null, busy: boolean },
-   * }}
-   */
+  /** @type {State} */
   const state = {
     trucks: [],
     config: null,
@@ -66,7 +85,7 @@ export function startApp(root) {
     model: null,
     buildId: 0,
     building: false,
-    tab: 'acc',
+    tab: 'paint',
     category: '',
     focus: null,
     pendingFocus: null,
@@ -78,6 +97,10 @@ export function startApp(root) {
     guides: true,
     exporting: false,
     picker: null,
+    slot: null,
+    point: null,
+    showUv: true,
+    deskClosed: localStorage.getItem(DESK_KEY) === '1',
     paint: {
       truckId: '',
       jobs: null,
@@ -163,8 +186,13 @@ export function startApp(root) {
     return label;
   }
 
+  function takeScreenshot() {
+    h('a', { href: viewer?.screenshot(), download: `axion3d-${state.truckId}.png` }).click();
+  }
+
   async function showWorkspace() {
     const side = h('aside', { class: 'sidebar' });
+    const desk = h('aside', { class: 'desk', 'aria-label': T.texture });
     const stage = h('div', { class: 'stage' });
     const info = h('div', { class: 'pick-info' }, T.pickNothing);
     const toast = h('div', { class: 'toast', role: 'alert', hidden: true });
@@ -177,7 +205,10 @@ export function startApp(root) {
     const toolbar = h('div', { class: 'toolbar' });
     const canvasHost = h('div', { class: 'canvas-host' });
     const pickerRoot = h('aside', { class: 'picker', hidden: true, 'aria-label': T.tabs.acc });
-    stage.append(canvasHost, toolbar, info, toast, loading, pickerRoot);
+    const view = h('div', { class: 'stage-view' }, canvasHost, info, toast, loading, pickerRoot);
+    stage.append(view, toolbar);
+    const headRoot = h('div', { class: 'setup' });
+    const workspace = h('div', { class: 'workspace' }, side, stage, desk);
     clear(root).append(
       h(
         'header',
@@ -188,14 +219,19 @@ export function startApp(root) {
           h('img', { class: 'emblem', src: '/brand/emblem.png', alt: '' }),
           h('span', { class: 'brand-name' }, 'AXION 3D'),
         ),
-        h('span', { class: 'topbar-note' }, T.tagline),
+        headRoot,
         h(
-          'button',
-          { class: 'btn small', onClick: () => void showLanding(root, openGame) },
-          T.changeFolder,
+          'div',
+          { class: 'top-actions' },
+          h('button', { class: 'btn small', onClick: takeScreenshot }, T.screenshot),
+          h(
+            'button',
+            { class: 'btn small', onClick: () => void showLanding(root, openGame) },
+            T.changeFolder,
+          ),
         ),
       ),
-      h('div', { class: 'workspace' }, side, stage),
+      workspace,
     );
 
     viewer?.dispose();
@@ -234,16 +270,23 @@ export function startApp(root) {
       }
     }
 
-    /** Opens the textures tab on the slot that paints one part. @param {string} slot @param {string} group */
-    function showTexture(slot, group) {
+    /**
+     * Shows in the right panel the texture that paints the clicked part, with the same spot marked.
+     * @param {string} slot
+     * @param {{ u: number, v: number } | null} uv
+     */
+    function showTexture(slot, uv) {
       closePicker();
-      state.tab = 'tex';
-      state.focus = group;
-      renderTabs();
-      renderBody();
-      bodyRoot
-        .querySelector(`.slot-row[data-slot="${CSS.escape(slot)}"]`)
-        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      state.slot = slot;
+      state.point = uv && { slot, ...uv };
+      renderDeskPanel();
+    }
+
+    /** @param {boolean} closed */
+    function setDeskClosed(closed) {
+      state.deskClosed = closed;
+      localStorage.setItem(DESK_KEY, closed ? '1' : '0');
+      renderDeskPanel();
     }
 
     viewer.onPick = (pick) => {
@@ -251,16 +294,21 @@ export function startApp(root) {
       if (!pick) return void (info.textContent = T.pickNothing);
       // a part you can paint opens its texture; one you cannot, the choice of accessory
       const { group, slotId } = pick;
-      if (slotId) showTexture(slotId, group);
+      if (slotId) showTexture(slotId, pick.uv);
       else if (group !== 'cab' && group !== 'chassis') showAccessory(group);
       const label = `${slotLabel(group)} · ${state.model?.groups.find((g) => g.id === group)?.label ?? group}`;
+      // the example and the game's paints have no pixels of their own: count on the template
+      const pixel =
+        slotId && pick.uv && !textures.ownPicture(slotId)
+          ? pixelOf(pick.uv.u, pick.uv.v, state.templateSize, state.templateSize)
+          : pick.pixel;
       info.replaceChildren(
         h('div', {}, h('strong', {}, `${T.pickPiece}: `), label),
-        slotId && pick.pixel && pick.cell
+        slotId && pixel && pick.cell
           ? h(
               'div',
               {},
-              `${T.pickSlot}: ${slotId} · ${T.pickPixel}: ${pick.pixel.x}, ${pick.pixel.y} · ${T.pickCell}: ${pick.cell}`,
+              `${T.pickSlot}: ${slotId} · ${T.pickPixel}: ${pixel.x}, ${pixel.y} · ${T.pickCell}: ${pick.cell}`,
             )
           : h('div', { class: 'hint' }, T.pickNoPaint),
         ...(slotId && accessoryRows().has(group)
@@ -271,6 +319,9 @@ export function startApp(root) {
                 T.changeAccessory,
               ),
             ]
+          : []),
+        ...(slotId && state.deskClosed
+          ? [h('button', { class: 'btn small', onClick: () => setDeskClosed(false) }, T.showDesk)]
           : []),
       );
     };
@@ -327,9 +378,7 @@ export function startApp(root) {
             info.textContent = state.marking ? T.markHelp : T.pickNothing;
             if (!state.marking) return;
             closePicker();
-            state.tab = 'tex';
-            renderTabs();
-            renderBody();
+            setDeskClosed(false);
           },
         }),
         T.markPoints,
@@ -350,20 +399,6 @@ export function startApp(root) {
         viewer?.setFinish(/** @type {Parameters<Viewer['setFinish']>[0]} */ (value)),
       ),
       backgroundPicker(),
-      h(
-        'button',
-        {
-          class: 'btn small',
-          onClick: () => {
-            const a = h('a', {
-              href: viewer?.screenshot(),
-              download: `axion3d-${state.truckId}.png`,
-            });
-            a.click();
-          },
-        },
-        T.screenshot,
-      ),
     );
 
     /** @param {string} message */
@@ -374,15 +409,15 @@ export function startApp(root) {
     }
 
     // ---- sidebar -------------------------------------------------------------------------
-    const headRoot = h('div', { class: 'side-head' });
-    const tabsRoot = h('div', { class: 'tabstrip main-tabs', role: 'tablist' });
+    const tabsRoot = h('div', { class: 'rail', role: 'tablist', 'aria-orientation': 'vertical' });
     const bodyRoot = h('div', { class: 'side-body' });
-    side.append(headRoot, tabsRoot, bodyRoot);
+    side.append(tabsRoot, bodyRoot);
 
     function renderSidebar() {
       renderHead();
       renderTabs();
       renderBody();
+      renderDeskPanel();
     }
 
     function renderHead() {
@@ -471,7 +506,7 @@ export function startApp(root) {
           h(
             'button',
             {
-              class: `chip${state.tab === id ? ' on' : ''}`,
+              class: `rail-tab${state.tab === id ? ' on' : ''}`,
               role: 'tab',
               'aria-selected': String(state.tab === id),
               onClick: () => {
@@ -480,6 +515,7 @@ export function startApp(root) {
                 renderBody();
               },
             },
+            icon(ICONS[/** @type {keyof typeof ICONS} */ (id)]),
             label,
           ),
         );
@@ -569,47 +605,7 @@ export function startApp(root) {
       } else if (state.tab === 'paint') {
         renderPaintTab();
       } else if (state.tab === 'garage') {
-        renderGarageTab();
-      } else if (state.tab === 'tex') {
-        renderSlots(
-          bodyRoot,
-          state.model?.slots ?? [],
-          state.images,
-          {
-            load: loadImage,
-            reset: resetImage,
-            flip: flipImage,
-            downloadUv,
-            downloadAll,
-            setMode,
-            setSize: (size) => (state.templateSize = size),
-            setGuides: (on) => (state.guides = on),
-          },
-          {
-            mode: state.mode,
-            size: state.templateSize,
-            guides: state.guides,
-            busy: state.exporting,
-            focus: state.focus,
-          },
-        );
-        const folderCard = h('div', {});
-        bodyRoot.prepend(folderCard);
-        folder.render(folderCard);
-        const card = h('div', {});
-        bodyRoot.querySelector('.tpl-card')?.after(card);
-        renderMarkers(card, shownMarkers(), {
-          rename: (marker, label) => {
-            marker.label = label;
-
-            syncMarkers();
-          },
-          remove: (marker) => {
-            state.markers = state.markers.filter((m) => m !== marker);
-            syncMarkers();
-            renderBody();
-          },
-        });
+        garage.renderTab();
       } else {
         const groups = state.model?.groups ?? [];
         bodyRoot.append(
@@ -638,6 +634,70 @@ export function startApp(root) {
       }
     }
 
+    // ---- texture panel ---------------------------------------------------------------------
+    function renderDeskPanel() {
+      const slots = state.model?.slots ?? [];
+      const slot = slots.find((s) => s.id === state.slot) ?? slots[0];
+      const id = slot?.id ?? '';
+      const image = state.images.get(id);
+      // a paint of the game goes by its name, not by the file made to show it
+      const current = image?.game ? { ...image, name: state.paint.chosen?.name ?? '' } : image;
+      const open = !state.deskClosed && !!slot && !!viewer;
+      const onSlot = new Set(
+        state.model?.pieces.filter((p) => p.paintSlot === id).map((p) => p.group),
+      );
+      workspace.classList.toggle('desk-closed', state.deskClosed);
+      const places = renderDesk(
+        desk,
+        {
+          closed: state.deskClosed,
+          slots,
+          active: slot?.id ?? null,
+          current,
+          picture: open ? (viewer?.slotPicture(id) ?? null) : null,
+          uv:
+            open && state.showUv ? (viewer?.uvTemplate(id, DESK_SIZE, false, true) ?? null) : null,
+          markers: shownMarkers().filter((m) => onSlot.has(m.group)),
+          point: state.point?.slot === id ? state.point : null,
+          showUv: state.showUv,
+          size: state.templateSize,
+          guides: state.guides,
+          busy: state.exporting,
+        },
+        {
+          toggle: () => setDeskClosed(!state.deskClosed),
+          select: (slotId) => {
+            state.slot = slotId;
+            renderDeskPanel();
+          },
+          load: textures.loadImage,
+          reset: textures.resetImage,
+          flip: textures.flipImage,
+          downloadUv: textures.downloadUv,
+          downloadAll: textures.downloadAll,
+          setShowUv: (on) => {
+            state.showUv = on;
+            renderDeskPanel();
+          },
+          setSize: (size) => (state.templateSize = size),
+          setGuides: (on) => (state.guides = on),
+        },
+      );
+      if (!places) return;
+      folder.render(places.folder);
+      renderMarkers(places.markers, shownMarkers(), {
+        rename: (marker, label) => {
+          marker.label = label;
+          syncMarkers();
+        },
+        remove: (marker) => {
+          state.markers = state.markers.filter((m) => m !== marker);
+          syncMarkers();
+          renderDeskPanel();
+        },
+      });
+    }
+
     // ---- game paint jobs ---------------------------------------------------------------
     /** The slot a paint job covers: the shared one, or the cab's own. */
     function paintSlot() {
@@ -651,7 +711,7 @@ export function startApp(root) {
       return state.config?.cabins.find((c) => c.id === state.cabinId)?.unit ?? '';
     }
 
-    /** Reads the truck's paint jobs once; the one it is sold with goes on unless the user has a skin. */
+    /** Reads the truck's paint jobs once; none goes on by itself, so the example texture shows. */
     function ensurePaintJobs() {
       const paint = state.paint;
       if (paint.truckId === state.truckId) return;
@@ -664,24 +724,18 @@ export function startApp(root) {
           if (paint.truckId !== truck) return;
           paint.jobs = jobs;
           const slot = paintSlot();
-          if (slot && state.images.get(slot)?.game) resetImage(slot);
-          const sold = state.config?.fallback.paint_job?.replace(/\.sii$/, '');
-          const unit = cabinUnit();
-          const fits = jobs.filter((j) => !j.cabins.length || j.cabins.includes(unit));
-          const first = fits.find((j) => j.id === sold) ?? fits[0];
-          if (first && slot && !state.images.has(slot)) {
-            paint.chosen = first;
-            void applyPaint();
-          } else if (state.tab === 'paint') renderBody();
+          if (slot && state.images.get(slot)?.game) textures.resetImage(slot);
+          if (state.tab === 'paint') renderBody();
         })
         .catch((e) => showError(e instanceof Error ? e.message : T.genericError));
     }
 
     function renderPaintTab() {
       const paint = state.paint;
-      ensurePaintJobs();
       const unit = cabinUnit();
-      const fits = paint.jobs?.filter((j) => !j.cabins.length || j.cabins.includes(unit)) ?? null;
+      // the list is read once the truck is built; until then there is none to show
+      const jobs = paint.truckId === state.truckId ? paint.jobs : null;
+      const fits = jobs?.filter((j) => !j.cabins.length || j.cabins.includes(unit)) ?? null;
       renderPaint(bodyRoot, {
         jobs: fits,
         query: paint.query,
@@ -706,7 +760,7 @@ export function startApp(root) {
           paint.chosen = null;
           viewer?.setSolidColor(null);
           const slot = paintSlot();
-          if (slot) resetImage(slot);
+          if (slot) textures.resetImage(slot);
           renderBody();
         },
       });
@@ -750,13 +804,14 @@ export function startApp(root) {
         );
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (paint.chosen === job && blob) {
-          await loadImage(
+          await textures.loadImage(
             slot,
             new File([/** @type {Blob} */ (blob)], `${job.id}.png`, { type: 'image/png' }),
           );
           const placed = state.images.get(slot);
           if (placed) placed.game = true;
           viewer?.setSolidColor(colorToHex(job.base));
+          renderDeskPanel();
         }
       } catch (e) {
         showError(e instanceof Error ? e.message : T.genericError);
@@ -768,6 +823,7 @@ export function startApp(root) {
 
     function renderPanels() {
       renderBody();
+      renderDeskPanel();
     }
 
     // ---- reference points ------------------------------------------------------------------
@@ -786,111 +842,11 @@ export function startApp(root) {
         ...pick.spot,
       });
       syncMarkers();
-      state.tab = 'tex';
-      renderTabs();
-      renderBody();
+      state.slot = pick.slotId;
+      setDeskClosed(false);
     }
 
     // ---- saved and dealer trucks ---------------------------------------------------------
-    /** @param {string} truckId */
-    const truckName = (truckId) => state.trucks.find((t) => t.id === truckId)?.name ?? truckId;
-
-    function renderGarageTab() {
-      const config = state.config;
-      renderGarage(bodyRoot, {
-        saved: state.saved.map((r) => ({
-          id: r.id,
-          name: r.name,
-          detail: [truckName(r.truckId), ...r.images.map((i) => i.name)].join(' · '),
-        })),
-        dealer: state.dealer.map((d, i) => ({
-          title: T.dealerName(i + 1),
-          detail: [
-            config?.cabins.find((c) => c.id === d.cabinId)?.name ?? d.cabinId,
-            config?.chassis.find((c) => c.id === d.chassisId)?.name ?? d.chassisId,
-          ].join(' · '),
-        })),
-        suggestedName: truckName(state.truckId),
-        confirming: state.confirming,
-        busy: !config || state.building,
-        onSave: (name) => void saveTruck(crypto.randomUUID(), name.trim()),
-        onOverwrite: (id) => void saveTruck(id, state.saved.find((r) => r.id === id)?.name ?? ''),
-        onLoad: (id) => {
-          const record = state.saved.find((r) => r.id === id);
-          if (record) void openSetup(record, record.images);
-        },
-        onDelete: (id) => void removeTruck(id),
-        onDealer: (i) => void openSetup(state.dealer[i], null),
-        onExport: () => void exportBackup(),
-        onImport: (file) => void importBackup(file),
-      });
-    }
-
-    /** Run a storage job, then show the list as it is now. @param {() => Promise<unknown>} job */
-    async function withGarage(job) {
-      try {
-        await job();
-        state.saved = await listRecords();
-      } catch (e) {
-        showError(e instanceof Error ? e.message : T.genericError);
-      }
-      if (state.tab === 'garage') renderBody();
-    }
-
-    /** @param {string} id @param {string} name */
-    async function saveTruck(id, name) {
-      if (!state.config) return;
-      /** @type {import('../garage/record.js').TruckRecord} */
-      const record = {
-        id,
-        name: name || truckName(state.truckId),
-        truckId: state.truckId,
-        cabinId: state.cabinId,
-        chassisId: state.chassisId,
-        accessoryFiles: [...state.selection.values()].map((a) => a.file),
-        markers: shownMarkers(),
-        // only the images of textures the truck has now
-        images: (state.model?.slots ?? []).flatMap((slot) => {
-          const image = state.images.get(slot.id);
-          return image?.blob
-            ? [{ slot: slot.id, name: image.name, flipV: image.flipV, blob: image.blob }]
-            : [];
-        }),
-      };
-      await withGarage(async () => {
-        await putRecords([record]);
-        showError(T.saved(record.name));
-      });
-    }
-
-    /** Two clicks to delete: the first one only asks. @param {string} id */
-    async function removeTruck(id) {
-      if (state.confirming !== id) {
-        state.confirming = id;
-        return renderBody();
-      }
-      state.confirming = null;
-      await withGarage(() => deleteRecord(id));
-    }
-
-    async function exportBackup() {
-      try {
-        const json = await toBackup(await listRecords());
-        saveBlob(new Blob([json], { type: 'application/json' }), 'axion3d_mis_camiones.json');
-      } catch (e) {
-        showError(e instanceof Error ? e.message : T.genericError);
-      }
-    }
-
-    /** @param {File} file */
-    async function importBackup(file) {
-      await withGarage(async () => {
-        const records = await fromBackup(await file.text());
-        await putRecords(records);
-        showError(T.imported(records.length));
-      });
-    }
-
     /**
      * Put a saved or dealer truck on screen, with exactly its parts.
      * @param {{ truckId: string, cabinId: string, chassisId: string, accessoryFiles: string[] }} setup
@@ -938,10 +894,6 @@ export function startApp(root) {
       state.dealer = await game.call('dealer', truckId).catch(() => []);
     }
 
-    /** @param {Blob} blob */
-    const decode = (blob) =>
-      createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-
     // ---- actions -------------------------------------------------------------------------
     /** @param {string} truckId */
     async function selectTruck(truckId) {
@@ -974,6 +926,7 @@ export function startApp(root) {
       state.undo = null;
       state.focus = null;
       state.pendingFocus = null;
+      state.point = null;
       closePicker();
       renderSidebar();
       void rebuild();
@@ -1102,64 +1055,6 @@ export function startApp(root) {
       state.mode = mode;
       viewer?.setMode(mode);
       syncModeButtons();
-      if (state.tab === 'tex') renderBody();
-    }
-
-    /** @param {HTMLCanvasElement} canvas */
-    const pngOf = (canvas) =>
-      new Promise((resolve, reject) =>
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T.genericError))), 'image/png'),
-      );
-
-    /** @param {string} slotId */
-    function templateFor(slotId) {
-      const custom = bitmaps.get(slotId);
-      return /** @type {Viewer} */ (viewer).uvTemplate(
-        slotId,
-        custom ? undefined : state.templateSize,
-        state.guides,
-      );
-    }
-
-    /** @param {string} slotId */
-    async function downloadUv(slotId) {
-      try {
-        const canvas = templateFor(slotId);
-        saveBlob(
-          /** @type {Blob} */ (await pngOf(canvas)),
-          `axion3d_${fileSafe(state.truckId)}_${fileSafe(slotId)}_uv_${canvas.width}x${canvas.height}.png`,
-        );
-      } catch (e) {
-        showError(e instanceof Error ? e.message : T.genericError);
-      }
-    }
-
-    async function downloadAll() {
-      const slots = state.model?.slots ?? [];
-      if (!viewer || !slots.length || state.exporting) return;
-      state.exporting = true;
-      renderBody();
-      try {
-        /** @type {{ name: string, data: Uint8Array }[]} */
-        const files = [];
-        for (const slot of slots) {
-          const canvas = templateFor(slot.id);
-          const blob = /** @type {Blob} */ (await pngOf(canvas));
-          files.push({
-            name: `${fileSafe(slot.id)}_uv_${canvas.width}x${canvas.height}.png`,
-            data: new Uint8Array(await blob.arrayBuffer()),
-          });
-        }
-        saveBlob(
-          new Blob([/** @type {BlobPart} */ (zipStore(files))], { type: 'application/zip' }),
-          `axion3d_${fileSafe(state.truckId)}_plantillas_uv.zip`,
-        );
-      } catch (e) {
-        showError(e instanceof Error ? e.message : T.genericError);
-      } finally {
-        state.exporting = false;
-        renderBody();
-      }
     }
 
     async function rebuild() {
@@ -1204,65 +1099,29 @@ export function startApp(root) {
       }
     }
 
-    /**
-     * @param {string} slotId
-     * @param {File} file
-     * @param {boolean} [quiet] say nothing when the picture cannot be decoded
-     * @returns {Promise<boolean>} false when it cannot be decoded
-     */
-    async function loadImage(slotId, file, quiet = false) {
-      const problem = validateImage(file);
-      if (problem) {
-        showError(problem);
-        return true;
-      }
-      try {
-        const bmp = await decode(file);
-        bitmaps.get(slotId)?.close();
-        bitmaps.set(slotId, bmp);
-        state.images.set(slotId, {
-          name: file.name,
-          flipV: state.images.get(slotId)?.flipV ?? false,
-          blob: file,
-        });
-        viewer?.setSlotImage(slotId, bmp);
-        renderPanels();
-        return true;
-      } catch {
-        if (!quiet) showError(T.badImage);
-        return false;
-      }
-    }
-
-    /** @param {string} slotId */
-    function resetImage(slotId) {
-      bitmaps.get(slotId)?.close();
-      bitmaps.delete(slotId);
-      const flipV = state.images.get(slotId)?.flipV ?? false;
-      state.images.delete(slotId);
-      viewer?.setSlotImage(slotId, null);
-      viewer?.setSlotFlipV(slotId, flipV);
-      renderPanels();
-    }
-
-    /** @param {string} slotId @param {boolean} on */
-    function flipImage(slotId, on) {
-      const cur = state.images.get(slotId);
-      if (cur) cur.flipV = on;
-      else state.images.set(slotId, { name: '', flipV: on });
-      viewer?.setSlotFlipV(slotId, on);
-    }
-
+    const textures = textureActions({
+      state,
+      bitmaps,
+      viewer: mine,
+      render: () => renderPanels(),
+      showError,
+    });
+    const garage = garageActions({
+      state,
+      root: bodyRoot,
+      render: () => renderBody(),
+      showError,
+      open: openSetup,
+      markers: shownMarkers,
+    });
     const folder = textureFolder({
       slots: () => state.model?.slots ?? [],
       load: (slotId, file) => {
         // the user's file wins over a paint job still being mixed for the same texture
         if (slotId === paintSlot()) state.paint.chosen = null;
-        return loadImage(slotId, file, true);
+        return textures.loadImage(slotId, file, true);
       },
-      onChange: () => {
-        if (state.tab === 'tex') renderBody();
-      },
+      onChange: () => renderDeskPanel(),
       onError: showError,
       alive: () => stage.isConnected,
     });
@@ -1271,7 +1130,7 @@ export function startApp(root) {
       if (e.key === 'Escape' && state.picker && stage.isConnected) closePicker();
     });
     renderSidebar();
-    void withGarage(async () => {});
+    void garage.refresh();
     const first = state.trucks.find((t) => t.id === 'volvo.fh_2024') ?? state.trucks[0];
     if (first) await selectTruck(first.id);
   }

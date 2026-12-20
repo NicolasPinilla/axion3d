@@ -9,9 +9,9 @@ const CELL_LETTERS = 'ABCDEFGH';
 /**
  * @param {import('../ets2/assemble.js').ModelPiece[]} pieces every piece of the model
  * @param {{ id: string, label: string, width: number, height: number }} slot
- * @param {{ size?: number, guides?: boolean, markers?: import('./markers.js').Marker[] }} [options]
+ * @param {{ size?: number, guides?: boolean, overlay?: boolean, markers?: import('./markers.js').Marker[] }} [options]
  *   `size` overrides the canvas side (the slot is square in practice); `guides` draws the grid and
- *   labels (off for a clean template); `markers` are the user's reference points on this texture
+ *   labels (off for a clean template); `overlay` leaves the background clear; `markers` are the user's reference points on this texture
  * @returns {HTMLCanvasElement}
  */
 export function drawUvTemplate(pieces, slot, options = {}) {
@@ -24,8 +24,10 @@ export function drawUvTemplate(pieces, slot, options = {}) {
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
   const unit = Math.max(1, Math.min(width, height) / 2048);
 
-  ctx.fillStyle = '#0d1117';
-  ctx.fillRect(0, 0, width, height);
+  if (!options.overlay) {
+    ctx.fillStyle = '#0d1117';
+    ctx.fillRect(0, 0, width, height);
+  }
 
   if (guides) {
     ctx.strokeStyle = 'rgba(138,153,173,0.35)';

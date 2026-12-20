@@ -530,6 +530,18 @@ export class Viewer {
     this.requestRender();
   }
 
+  /**
+   * The picture a slot wears outside the UV mode: the user's, the game's color or the example.
+   * @param {string} slotId
+   * @returns {CanvasImageSource | null}
+   */
+  slotPicture(slotId) {
+    const slot = this.slots.get(slotId);
+    return /** @type {any} */ (
+      (slot && (slot.custom ?? this.solid ?? slot.example))?.image ?? null
+    );
+  }
+
   /** @param {string} slotId @param {boolean} flip */
   setSlotFlipV(slotId, flip) {
     const slot = this.slots.get(slotId);
@@ -577,8 +589,9 @@ export class Viewer {
    * @param {string} slotId
    * @param {number} [size] canvas side; defaults to the slot's own size
    * @param {boolean} [guides]
+   * @param {boolean} [overlay] islands alone on a clear background, to lay over the picture
    */
-  uvTemplate(slotId, size, guides = true) {
+  uvTemplate(slotId, size, guides = true, overlay = false) {
     const slot = this.model?.slots.find((s) => s.id === slotId);
     if (!this.model || !slot) throw new Error(`Textura desconocida: ${slotId}`);
     const live = this.slots.get(slotId);
@@ -588,7 +601,12 @@ export class Viewer {
     return drawUvTemplate(
       this.model.pieces,
       { ...slot, width: live?.width ?? slot.width, height: live?.height ?? slot.height },
-      { ...(size && { size }), guides, markers: this.markers.filter((m) => onSlot.has(m.group)) },
+      {
+        ...(size && { size }),
+        guides,
+        overlay,
+        markers: overlay ? [] : this.markers.filter((m) => onSlot.has(m.group)),
+      },
     );
   }
 
