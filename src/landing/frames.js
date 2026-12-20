@@ -93,7 +93,8 @@ export function placement(w, h, p) {
   const aside = ramp(p, 0.04, 0.22);
   const scale = (h / (FRAME_H * FRAME_ZOOM)) * (wide ? 1 : Math.max(0.42, aspect * 0.95));
   const cx = wide ? w / 2 + w * lerp(0.14, 0.2, aside) : w / 2;
-  const cy = wide ? h / 2 + h * 0.06 * (1 - aside) : h / 2 - (h * 0.16 * aside - h * 0.02);
+  // narrow: the headline and the buttons take the bottom half, so the truck sits higher
+  const cy = wide ? h / 2 + h * 0.06 * (1 - aside) : h / 2 - h * lerp(0.17, 0.14, aside);
   const width = FRAME_W * scale;
   const height = FRAME_H * scale;
   return { x: cx - width / 2, y: cy - height / 2, width, height };

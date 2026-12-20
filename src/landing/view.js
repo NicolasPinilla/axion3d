@@ -48,6 +48,86 @@ export function landingView({ actions, status, onNavOpen, makeScene = createFram
     ),
   );
 
+  /** @param {string} name */
+  const picture = (name) => `${import.meta.env.BASE_URL}landing/${name}.webp`;
+  /** @param {string} name @param {string} alt */
+  const shot = (name, alt) =>
+    /** @type {HTMLImageElement} */ (
+      h('img', {
+        class: 'lp-shot',
+        src: picture(name),
+        alt,
+        width: 1280,
+        height: 720,
+        loading: 'lazy',
+        decoding: 'async',
+      })
+    );
+
+  // the animation can be stopped, and starts stopped for those who asked for less motion
+  let playing = !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const film = shot(playing ? 'live' : 'live-still', L.liveAlt);
+  const toggle = h(
+    'button',
+    {
+      class: 'lp-btn small lp-pause',
+      onClick: () => {
+        playing = !playing;
+        film.src = picture(playing ? 'live' : 'live-still');
+        toggle.textContent = playing ? L.livePause : L.livePlay;
+      },
+    },
+    playing ? L.livePause : L.livePlay,
+  );
+
+  const live = h(
+    'section',
+    { class: 'lp-section lp-live' },
+    h('h2', { class: 'lp-big' }, L.liveTitle),
+    h('p', { class: 'lp-intro' }, L.liveText),
+    h('div', { class: 'lp-film-frame' }, film, toggle),
+    h(
+      'ul',
+      { class: 'lp-ways' },
+      L.ways.map(([name, text]) =>
+        h('li', { 'data-reveal': true }, h('h3', {}, name), h('p', {}, text)),
+      ),
+    ),
+  );
+
+  const first = L.tutorial[0];
+  const screen = shot(first.image, first.alt);
+  const caption = h('p', { class: 'lp-intro' }, first.text);
+  const picks = L.tutorial.map((step, i) =>
+    h(
+      'button',
+      {
+        class: 'lp-pick',
+        'aria-pressed': String(i === 0),
+        onClick: () => {
+          picks.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+          screen.src = picture(step.image);
+          screen.alt = step.alt;
+          caption.textContent = step.text;
+        },
+      },
+      h('span', { 'aria-hidden': 'true' }, i + 1),
+      step.title,
+    ),
+  );
+  const tutorial = h(
+    'section',
+    { class: 'lp-section lp-tutorial' },
+    h('h2', { class: 'lp-title' }, L.tutorialTitle),
+    h('p', { class: 'lp-intro' }, L.tutorialText),
+    h(
+      'div',
+      { class: 'lp-guide' },
+      h('div', { class: 'lp-picks' }, picks),
+      h('div', { 'aria-live': 'polite' }, screen, caption),
+    ),
+  );
+
   const features = h(
     'section',
     { class: 'lp-section lp-features' },
@@ -58,6 +138,15 @@ export function landingView({ actions, status, onNavOpen, makeScene = createFram
       L.features.map(([name, text]) =>
         h('div', { class: 'lp-row', 'data-reveal': true }, h('dt', {}, name), h('dd', {}, text)),
       ),
+    ),
+  );
+
+  const faq = h(
+    'section',
+    { class: 'lp-section lp-faq' },
+    h('h2', { class: 'lp-title' }, L.faqTitle),
+    L.faq.map(([question, answer]) =>
+      h('details', {}, h('summary', {}, question), h('p', {}, answer)),
     ),
   );
 
@@ -76,7 +165,14 @@ export function landingView({ actions, status, onNavOpen, makeScene = createFram
           h('img', { src: '/brand/emblem.png', alt: '' }),
           h('span', {}, 'AXION 3D'),
         ),
-        h('div', { class: 'lp-links' }, jump(L.nav.how, steps), jump(L.nav.features, features)),
+        h(
+          'div',
+          { class: 'lp-links' },
+          jump(L.nav.how, steps),
+          jump(L.nav.live, live),
+          jump(L.nav.tutorial, tutorial),
+          jump(L.nav.faq, faq),
+        ),
         h('button', { class: 'lp-btn small', onClick: onNavOpen }, L.nav.open),
       ),
       h(
@@ -98,13 +194,23 @@ export function landingView({ actions, status, onNavOpen, makeScene = createFram
               h('p', { class: 'lp-lead' }, L.lead),
               actions(),
               status,
+              h(
+                'ul',
+                { class: 'lp-perks' },
+                L.perks.map((perk) => h('li', {}, perk)),
+              ),
+              jump(L.learn, tutorial),
             ),
             h('span', { class: 'lp-scroll', 'aria-hidden': 'true' }, L.scroll),
           ),
         ),
         steps,
       ),
+      h('div', { class: 'lp-livery', 'aria-hidden': 'true' }),
+      live,
+      tutorial,
       features,
+      faq,
       h(
         'section',
         { class: 'lp-section lp-privacy' },
