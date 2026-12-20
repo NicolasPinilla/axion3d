@@ -442,7 +442,11 @@ export class Viewer {
       this.contact.position.set(center.x, 0.02, center.z);
       const towing = model.groups.some((g) => g.id.startsWith('trailer_'));
       const rig = towing
-        ? { shift: center.z - TARGET.z, scale: Math.max(1, size.z / TRUCK_LENGTH) }
+        ? {
+            shift: center.z - TARGET.z,
+            // a view narrower than this would cut the ends of the rig off
+            scale: Math.max(1, size.z / TRUCK_LENGTH) * Math.max(1, 1.35 / this.camera.aspect),
+          }
         : { shift: 0, scale: 1 };
       // the camera only moves when the rig changes, not with every accessory
       const moved = Math.abs(rig.shift - this.rig.shift) > 0.5;
