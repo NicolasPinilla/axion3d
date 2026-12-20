@@ -7,5 +7,6 @@
 - Cómo funciona: el navegador del usuario abre su propia carpeta del juego, lee los archivos en memoria y los muestra. Nada se sube a un servidor y no existe backend que reciba archivos del juego.
 - Lo que sí se publica: código propio (licencia MIT), documentación y la descripción de formatos obtenida con ingeniería inversa propia, apoyada en especificaciones públicas.
 - Las skins y texturas que el usuario carga se guardan solo en su navegador (biblioteca personal) y no se envían a ningún sitio. El usuario es responsable del contenido que carga.
+- El botón **Editar** carga [Photopea](https://www.photopea.com) en un marco. Es un servicio de terceros, con anuncios, que solo se carga al pulsarlo. La textura y su plantilla UV se le pasan dentro del navegador; según [su política de privacidad](https://www.photopea.com/privacy.html), los archivos abiertos no salen del equipo. AXION3D no controla ese servicio.
 - Las plantillas UV descargables derivan de la geometría del juego del propio usuario y son para su uso personal. Si alguien las publica, debe revisar los términos de SCS (SCS publica plantillas oficiales en su wiki de modding).
 - Si eres titular de derechos y crees que algo del repo no debería estar, abre un issue y se revisa de inmediato.

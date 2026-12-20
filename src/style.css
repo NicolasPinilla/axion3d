@@ -280,6 +280,57 @@ select:hover {
   grid-template-columns: 336px minmax(0, 1fr) 48px;
 }
 
+/* Photopea takes the place of the rail and the desk: it needs the width */
+.workspace.editing {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.workspace.editing > .sidebar,
+.workspace.editing > .desk {
+  display: none;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 10px 12px 12px;
+  background: var(--panel);
+}
+
+.editor[hidden] {
+  display: none;
+}
+
+.editor-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.editor h2 {
+  margin: 0 auto 0 0;
+  font-family: var(--display);
+  font-size: 12px;
+}
+
+.editor p {
+  margin: 0;
+}
+
+.editor p:empty {
+  display: none;
+}
+
+.editor iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--rule-strong);
+}
+
 .sidebar {
   display: grid;
   grid-template-columns: 76px minmax(0, 1fr);
@@ -608,7 +659,8 @@ select:hover {
 /* not enough room for three columns: truck first, then the sections, then the texture */
 @media (max-width: 1100px) {
   .workspace,
-  .workspace.desk-closed {
+  .workspace.desk-closed,
+  .workspace.editing {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     grid-auto-rows: max-content;
@@ -618,6 +670,11 @@ select:hover {
   .stage {
     order: -1;
     height: 62vh;
+  }
+
+  .editor {
+    order: -1;
+    height: 75vh;
   }
 
   .sidebar {

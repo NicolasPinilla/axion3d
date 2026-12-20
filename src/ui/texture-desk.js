@@ -40,6 +40,7 @@ export function validateImage(file) {
  * @property {(slotId: string, file: File) => unknown} load
  * @property {(slotId: string) => void} reset
  * @property {(slotId: string, on: boolean) => void} flip
+ * @property {(slotId: string) => void} edit
  * @property {(slotId: string) => void} downloadUv
  * @property {() => void} downloadAll
  * @property {(on: boolean) => void} setShowUv
@@ -223,6 +224,11 @@ function build(root, view, actions) {
         'button',
         { id: 'desk-load', class: 'btn small primary', onClick: () => input.click() },
         T.loadImage,
+      ),
+      h(
+        'button',
+        { id: 'desk-edit', class: 'btn small', onClick: () => actions.edit(slot.id) },
+        T.editImage,
       ),
       view.current?.name
         ? h(

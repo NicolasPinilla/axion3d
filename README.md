@@ -8,7 +8,7 @@ Eliges la carpeta de tu juego, seleccionas tu camión, cargas tu imagen y la ves
 
 ## Estado
 
-En construcción. Funciona: lectura del juego, catálogo de camiones, modelo 3D con accesorios y pinturas del juego, texturas propias con recarga desde una carpeta, plantillas UV, camiones guardados, mesa de pintura, remolques sencillos del concesionario y portada. Sigue: un editor junto al visor. Alcance y capas en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+En construcción. Funciona: lectura del juego, catálogo de camiones, modelo 3D con accesorios y pinturas del juego, texturas propias con recarga desde una carpeta, plantillas UV, camiones guardados, mesa de pintura, remolques sencillos del concesionario, editor de texturas (Photopea) junto al visor y portada. Sigue: regrabar las imágenes de la portada. Alcance y capas en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 ## Qué hará
 

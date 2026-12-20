@@ -1,3 +1,4 @@
+import { editorPanel } from './editor-panel.js';
 import { categoryOf, groupSlots, slotLabel } from '../catalog/categories.js';
 import { applyChoice, cabinsFor, defaultSetup, optionsBySlot } from '../catalog/setup.js';
 import { Viewer } from '../viewer/scene.js';
@@ -219,7 +220,8 @@ export function startApp(root) {
     const view = h('div', { class: 'stage-view' }, canvasHost, info, toast, loading, pickerRoot);
     stage.append(view, toolbar);
     const headRoot = h('div', { class: 'setup' });
-    const workspace = h('div', { class: 'workspace' }, side, stage, desk);
+    const editorRoot = h('section', { class: 'editor', hidden: true, 'aria-label': T.editorTitle });
+    const workspace = h('div', { class: 'workspace' }, side, editorRoot, stage, desk);
     clear(root).append(
       h(
         'header',
@@ -237,7 +239,14 @@ export function startApp(root) {
           h('button', { class: 'btn small', onClick: takeScreenshot }, T.screenshot),
           h(
             'button',
-            { class: 'btn small', onClick: () => void showLanding(root, openGame) },
+            {
+              class: 'btn small',
+              // what was painted in the editor and not applied goes with the page
+              onClick: () => {
+                if (!editor.loaded() || window.confirm(T.editorLeave))
+                  void showLanding(root, openGame);
+              },
+            },
             T.changeFolder,
           ),
         ),
@@ -732,6 +741,7 @@ export function startApp(root) {
           load: textures.loadImage,
           reset: textures.resetImage,
           flip: textures.flipImage,
+          edit: (slotId) => void editor.open(slotId),
           downloadUv: textures.downloadUv,
           downloadAll: textures.downloadAll,
           setShowUv: (on) => {
@@ -1208,14 +1218,65 @@ export function startApp(root) {
       open: openSetup,
       markers: shownMarkers,
     });
+    /** The user's own file wins over a paint job still being mixed for the same texture. */
+    function useFile(/** @type {string} */ slotId, /** @type {File} */ file) {
+      for (const target of /** @type {const} */ (['truck', 'trailer']))
+        if (slotId === paintSlot(target)) paintOf(target).chosen = null;
+      return textures.loadImage(slotId, file, true);
+    }
+
+    const editor = editorPanel({
+      root: editorRoot,
+      slots: () => state.model?.slots ?? [],
+      // Photopea cuts names at a dot
+      nameOf: (slotId) =>
+        `${slotId.startsWith('trailer_') ? state.trailerId : state.truckId}__${slotId}`.replace(
+          /[^\w-]/g,
+          '-',
+        ),
+      picture: (slotId) => slotFile(slotId),
+      guide: (slotId) => guideOf(slotId),
+      apply: useFile,
+      onToggle: (open) => workspace.classList.toggle('editing', open),
+      showError,
+    });
+
+    /** Side of the picture of a texture, the user's or the one made to show it. */
+    const sideOf = (/** @type {string} */ slotId) =>
+      bitmaps.get(slotId)?.width ?? state.templateSize;
+
+    /** What a texture holds, as an image file: the user's own, or the one the truck wears. */
+    async function slotFile(/** @type {string} */ slotId) {
+      const own = state.images.get(slotId)?.blob;
+      if (own) return own;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = sideOf(slotId);
+      const wears = viewer?.slotPicture(slotId);
+      if (wears) canvas.getContext('2d')?.drawImage(wears, 0, 0, canvas.width, canvas.height);
+      return new Promise((/** @type {(blob: Blob) => void} */ resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(T.genericError))), 'image/png'),
+      );
+    }
+
+    /** The UV layout to draw over a texture, turned as the desk shows it. */
+    function guideOf(/** @type {string} */ slotId) {
+      // shortcut: the layout is square; a picture that is not gets it scaled to fit
+      const uv = /** @type {HTMLCanvasElement} */ (
+        viewer?.uvTemplate(slotId, sideOf(slotId), false, true)
+      );
+      if (!state.images.get(slotId)?.flipV) return uv.toDataURL('image/png');
+      const turned = document.createElement('canvas');
+      turned.width = uv.width;
+      turned.height = uv.height;
+      const ctx = /** @type {CanvasRenderingContext2D} */ (turned.getContext('2d'));
+      ctx.setTransform(1, 0, 0, -1, 0, uv.height);
+      ctx.drawImage(uv, 0, 0);
+      return turned.toDataURL('image/png');
+    }
+
     const folder = textureFolder({
       slots: () => state.model?.slots ?? [],
-      load: (slotId, file) => {
-        // the user's file wins over a paint job still being mixed for the same texture
-        for (const target of /** @type {const} */ (['truck', 'trailer']))
-          if (slotId === paintSlot(target)) paintOf(target).chosen = null;
-        return textures.loadImage(slotId, file, true);
-      },
+      load: useFile,
       onChange: () => renderDeskPanel(),
       onError: showError,
       alive: () => stage.isConnected,
