@@ -7,6 +7,7 @@ import {
   visibleLocators,
   visibleParts,
   visiblePieces,
+  locatorsFor,
 } from './pmg.js';
 
 describe('tokens', () => {
@@ -95,5 +96,24 @@ describe('parsePmg', () => {
     const wrong = bytes.slice();
     wrong[0] = 0x14;
     expect(() => parsePmg(wrong)).toThrow(/versi/i);
+  });
+});
+
+describe('locatorsFor', () => {
+  const found = (/** @type {string} */ slot, /** @type {string[]} */ ...names) =>
+    locatorsFor(
+      names.map((name) => ({ name })),
+      slot,
+    ).map((l) => l.name);
+
+  it('finds a mount point by its own name, a cabin suffix, the plural or a number', () => {
+    expect(found('mirror', 'mirror_s', 'mirror')).toEqual(['mirror']);
+    expect(found('mirror', 'mirror_s')).toEqual(['mirror_s']);
+    expect(found('doorstep', 'doorsteps', 'doorsteps')).toEqual(['doorsteps']);
+    expect(found('s_mirror', 's_mirror1', 's_mirror2')).toEqual(['s_mirror1', 's_mirror2']);
+  });
+
+  it('does not take another mount point that starts the same', () => {
+    expect(found('mirror', 'mirror_guard')).toEqual([]);
   });
 });

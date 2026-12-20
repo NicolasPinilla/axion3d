@@ -201,3 +201,24 @@ export function pieceGeometry(pmg, piece) {
     indices,
   };
 }
+
+/**
+ * The locators a part is fitted on: the first one named as its mount point, or else every variant
+ * of that name, which some models write with the cabin family ("mirror_s"), in the plural
+ * ("doorsteps") or numbered ("s_mirror1").
+ * @template {{ name: string }} T
+ * @param {T[]} locators
+ * @param {string} slot
+ * @returns {T[]}
+ */
+export function locatorsFor(locators, slot) {
+  const exact = locators.find((l) => l.name === slot);
+  if (exact) return [exact];
+  // a name written twice is one place: fitting both would stack the part on itself
+  return locators.filter(
+    (l, i) =>
+      l.name.startsWith(slot) &&
+      /^(_[a-z]{1,2}|s|\d+)$/.test(l.name.slice(slot.length)) &&
+      locators.findIndex((o) => o.name === l.name) === i,
+  );
+}

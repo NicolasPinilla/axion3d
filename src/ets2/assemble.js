@@ -1,7 +1,7 @@
 import { loadSii } from '../sii/sii.js';
 import { mergeGeneral } from './general.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
-import { parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
+import { locatorsFor, parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
 import { coupleTrailer, TRAILER } from './trailer.js';
 import { windOutward } from './winding.js';
 
@@ -193,12 +193,14 @@ export async function assembleTruck(
   for (const accessory of accessories) {
     const pmdPath = accessory.models.exterior;
     if (!pmdPath) continue;
-    const locator = locators.find((l) => l.name === accessory.slot);
-    if (!locator) {
+    const found = locatorsFor(locators, accessory.slot);
+    if (!found.length) {
       missing.push(accessory.slot);
       continue;
     }
-    await addModel(await loadModel(pmdPath), accessory.slot, accessory.name, hostOf(locator));
+    const model = await loadModel(pmdPath);
+    for (const locator of found)
+      await addModel(model, accessory.slot, accessory.name, hostOf(locator));
   }
 
   // wheels: tire, rim parts and nuts of the setup the truck is sold with, on every wheel locator

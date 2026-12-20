@@ -1,6 +1,6 @@
 import { slotLabel } from '../catalog/categories.js';
 import { loadSii } from '../sii/sii.js';
-import { visibleLocators } from './pmg.js';
+import { locatorsFor, visibleLocators } from './pmg.js';
 
 /** Prefix of the groups and texture slots of the trailer, which keeps them apart from the truck's. */
 export const TRAILER = 'trailer_';
@@ -65,12 +65,9 @@ export async function coupleTrailer({ vfs, trailer, truckLocators, loadModel, ad
   for (const { file, slot } of trailer.accessories) {
     const model = await modelOf(file, 'exterior_model').catch(() => null);
     if (!model) continue;
-    // some mount points are numbered on the chassis: "r_mudflap1" takes the "r_mudflap"
-    const exact = hangers.filter((l) => l.name === slot);
-    const found = exact.length ? exact : hangers.filter((l) => l.name.replace(/\d+$/, '') === slot);
+    const found = locatorsFor(hangers, slot);
     if (!found.length) missing.push(`${TRAILER}${slot}`);
-    for (const { host } of exact.length ? found.slice(0, 1) : found)
-      await addModel(model, `${TRAILER}${slot}`, slotLabel(slot), host);
+    for (const { host } of found) await addModel(model, `${TRAILER}${slot}`, slotLabel(slot), host);
   }
 
   // wheels are numbered two to an axle; each part says from which one on it is fitted
