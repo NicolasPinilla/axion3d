@@ -238,6 +238,7 @@ function build(root, view, actions) {
           )
         : null,
     ),
+    places.folder,
     h(
       'div',
       { class: 'desk-templates' },
@@ -289,7 +290,6 @@ function build(root, view, actions) {
         h('p', { class: 'hint' }, `${T.slotsHelp} ${T.templatesHelp}`),
       ),
     ),
-    places.folder,
     places.markers,
   );
   return places;

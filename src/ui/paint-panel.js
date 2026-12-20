@@ -117,7 +117,7 @@ export function renderPaint(root, view) {
           title: job.id,
         },
         swatch(job),
-        h('span', { class: 'pj-name' }, job.name),
+        h('span', { class: 'pj-name', title: job.name }, job.name),
       ),
     );
   }

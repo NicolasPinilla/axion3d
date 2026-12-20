@@ -136,7 +136,7 @@ export function renderAccessories(root, view) {
         { class: 'acc-body' },
         h('strong', {}, slotLabel(slot)),
         open,
-        h('span', { class: 'hint' }, row.chosen ? row.chosen.id : T.emptySlot),
+        row.chosen ? null : h('span', { class: 'hint' }, T.emptySlot),
       ),
     );
   });

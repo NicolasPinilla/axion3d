@@ -75,8 +75,7 @@ export const T = {
   background: 'Fondo',
   backgrounds: { dark: 'Oscuro', light: 'Claro', workshop: 'Taller', image: 'Mi imagen…' },
   screenshot: 'Captura',
-  pickNothing:
-    'Haz clic en el camión para ver qué pieza es y en qué celda y píxel de su plantilla cae.',
+  pickNothing: 'Haz clic en una pieza del camión para pintarla.',
   pickPiece: 'Pieza',
   pickSlot: 'Textura',
   pickPixel: 'Píxel',
