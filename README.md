@@ -2,11 +2,13 @@
 
 **Pinta tu camión de Euro Truck Simulator 2 y míralo en 3D antes de entrar al juego.**
 
-Diseñas la pintura (la *skin*), y aparece puesta sobre tu camión, con sus accesorios y su remolque. Se usa en el navegador, es gratis, no pide cuenta y **tus archivos no salen de tu computador**.
+### [Probarlo en axion3d.vercel.app](https://axion3d.vercel.app)
+
+Diseñas la pintura (la _skin_), y aparece puesta sobre tu camión, con sus accesorios y su remolque. Se usa en el navegador, es gratis, no pide cuenta y **tus archivos no salen de tu computador**.
 
 ![En el editor se añaden franjas de color y el camión en 3D se va pintando igual](public/landing/live.webp)
 
-*Pintas a la izquierda y el camión cambia a la derecha, cada pocos segundos.*
+_Pintas a la izquierda y el camión cambia a la derecha, cada pocos segundos._
 
 > Proyecto de la comunidad, no afiliado a SCS Software. Necesitas tu propia copia del juego: los modelos y texturas no se incluyen en este repositorio.
 
@@ -14,14 +16,14 @@ Diseñas la pintura (la *skin*), y aparece puesta sobre tu camión, con sus acce
 
 Probar una skin suele ser: exportar la imagen, armar el mod, abrir el juego, ir al concesionario, mirar y volver a empezar. Con AXION3D miras el resultado mientras pintas.
 
-| | |
-|---|---|
-| **Editor en vivo** | Dibujas en [Photopea](https://www.photopea.com) dentro de la misma página y el camión se actualiza solo. |
-| **Tu propio programa** | Vigila una carpeta: guardas en Photoshop, GIMP o el que uses y el camión cambia. |
-| **Clic y pinta** | Tocas una parte del camión y se abre su imagen, con el punto marcado. |
-| **Camiones como en el juego** | Cabina, chasis, accesorios, pinturas de fábrica y de tus DLC, y el taller. |
-| **Con remolque** | Enganchas uno de los que vende el concesionario y lo pintas también. |
-| **Plantillas UV** | Descargas la imagen plana de cada parte, con cuadrícula A1–H8. |
+|                               |                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Editor en vivo**            | Dibujas en [Photopea](https://www.photopea.com) dentro de la misma página y el camión se actualiza solo. |
+| **Tu propio programa**        | Vigila una carpeta: guardas en Photoshop, GIMP o el que uses y el camión cambia.                         |
+| **Clic y pinta**              | Tocas una parte del camión y se abre su imagen, con el punto marcado.                                    |
+| **Camiones como en el juego** | Cabina, chasis, accesorios, pinturas de fábrica y de tus DLC, y el taller.                               |
+| **Con remolque**              | Enganchas uno de los que vende el concesionario y lo pintas también.                                     |
+| **Plantillas UV**             | Descargas la imagen plana de cada parte, con cuadrícula A1–H8.                                           |
 
 ## Cómo se usa
 
@@ -29,7 +31,7 @@ No hace falta saber de modelado 3D. Si sabes poner una imagen, ya puedes.
 
 ### 1. Elige la carpeta de tu juego
 
-Pulsa **Elegir carpeta del juego** y busca *Euro Truck Simulator 2* (en Steam suele estar en `…\steamapps\common\Euro Truck Simulator 2`). La primera lectura tarda unos segundos.
+Pulsa **Elegir carpeta del juego** y busca _Euro Truck Simulator 2_ (en Steam suele estar en `…\steamapps\common\Euro Truck Simulator 2`). La primera lectura tarda unos segundos.
 
 ### 2. Arma tu camión
 
