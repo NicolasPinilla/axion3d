@@ -44,6 +44,8 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
   let current = '';
   let busy = false;
   let timer = 0;
+  /** Live is on from the first opening; unchecking it lasts. */
+  let started = false;
   /** The last picture brought over from each document, to skip those that have not changed. @type {Map<string, ArrayBuffer>} */
   const seen = new Map();
 
@@ -65,15 +67,20 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
     })
   );
 
-  auto.addEventListener('change', async () => {
+  /** Brings the picture over every few seconds while the box is checked. */
+  function watch() {
     window.clearInterval(timer);
     if (!auto.checked) return;
-    // what is in the editor now is the starting point: only changes from here are applied
-    await bring(false);
     timer = window.setInterval(() => {
       if (!root.isConnected) return window.clearInterval(timer);
       if (!root.hidden) void bring(false, true);
     }, EVERY);
+  }
+
+  auto.addEventListener('change', async () => {
+    // what is in the editor now is the starting point: only changes from here are applied
+    if (auto.checked) await bring(false);
+    watch();
   });
 
   clear(root).append(
@@ -148,11 +155,13 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
       }
       status.textContent = T.editorLoading;
       setBusy(true);
+      let fresh = false;
       try {
         await editor.ready;
         const name = nameOf(slotId);
         const [found] = await editor.send(showScript(name));
         if (found !== '1') {
+          fresh = true;
           await editor.send(await (await picture(slotId)).arrayBuffer());
           await editor.send(`app.activeDocument.name=${JSON.stringify(name)};`);
           await editor.send(`app.open(${JSON.stringify(guide(slotId))}, null, true);`);
@@ -166,8 +175,16 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
         frame.removeAttribute('src');
         status.textContent = '';
         report(e);
+        return;
       } finally {
         setBusy(false);
+      }
+      // what a new document opens with is not a change to put on the truck
+      if (fresh) await bring(false);
+      if (!started) {
+        started = true;
+        auto.checked = true;
+        watch();
       }
     },
   };

@@ -33,7 +33,7 @@ export const T = {
   editImage: 'Editar',
   editorTitle: 'Editor',
   editorApply: 'Aplicar al camión',
-  editorAuto: 'Aplicar solo',
+  editorAuto: 'En vivo',
   editorClose: 'Cerrar editor',
   editorNotice:
     'Photopea es un servicio de terceros, con anuncios. Según su política, la imagen no sale de tu equipo.',
