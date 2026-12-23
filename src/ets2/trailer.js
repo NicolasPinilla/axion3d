@@ -1,6 +1,6 @@
 import { slotLabel } from '../catalog/categories.js';
 import { loadSii } from '../sii/sii.js';
-import { locatorsFor, visibleLocators, wheelSide } from './pmg.js';
+import { locatorsFor, shiftTyre, visibleLocators, wheelSide } from './pmg.js';
 
 /** Prefix of the groups and texture slots of the trailer, which keeps them apart from the truck's. */
 export const TRAILER = 'trailer_';
@@ -88,12 +88,18 @@ export async function coupleTrailer({ vfs, trailer, truckLocators, loadModel, ad
         if (wheel.side !== side || wheel.offset > Number(index)) continue;
         if (wheel.offset >= (fitted.get(kind)?.offset ?? 0)) fitted.set(kind, wheel);
       }
-      for (const { file } of fitted.values()) {
+      const parts = [];
+      for (const [kind, { file }] of fitted) {
+        const unit = (await loadSii((p) => vfs.readText(p), file).catch(() => []))[0];
         const model = await modelOf(file).catch(() => null);
-        if (!model) continue;
-        const host = hostOf(locator, offset);
-        const facing = wheelSide(model, locator.position[0] * host[0]);
-        await addModel(facing, `${TRAILER}wheels`, 'Ruedas', host, true);
+        if (model) parts.push({ kind, model, shift: Number(unit?.props.tire_shift ?? 0) });
+      }
+      const shift = parts.find((p) => p.shift)?.shift ?? 0;
+      const x = locator.position[0];
+      for (const { kind, model } of parts) {
+        const hung = hostOf(locator, offset);
+        const host = kind.endsWith('tire') ? shiftTyre(hung, x, shift) : hung;
+        await addModel(wheelSide(model, x * host[0]), `${TRAILER}wheels`, 'Ruedas', host, true);
       }
     }
   }

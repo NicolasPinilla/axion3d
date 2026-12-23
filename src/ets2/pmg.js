@@ -137,6 +137,18 @@ export function wheelSide(model, outward) {
 }
 
 /**
+ * A rim can say how far the tyre sits from where its model has it (`tire_shift`, negative is
+ * outwards): move the tyre's mounting point by that much, or a deep rim sticks out of it.
+ * @param {number[]} host rotation and position the wheel is hung with
+ * @param {number} x side of the vehicle the wheel is on
+ * @param {number} shift
+ * @returns {number[]}
+ */
+export function shiftTyre(host, x, shift) {
+  return host.map((v, i) => (i === 9 ? v - Math.sign(x) * shift : v));
+}
+
+/**
  * Pieces of the visible parts.
  * @param {Pmg} pmg
  * @returns {PmgPiece[]}
