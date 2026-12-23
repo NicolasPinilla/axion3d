@@ -164,6 +164,8 @@ export function visibleLocators(pmg) {
  * @property {Float32Array} positions x, y, z per vertex
  * @property {Float32Array | null} normals
  * @property {Float32Array[]} uvSets one array of u, v pairs per texture-coordinate set
+ * @property {Float32Array | null} colors r, g, b per vertex as a multiplier: 1 leaves the texture as
+ * it is (stored as half intensity)
  * @property {Uint16Array} indices triangles
  */
 
@@ -212,8 +214,17 @@ export function pieceGeometry(pmg, piece) {
     positions: floats(o.pos, 3),
     normals: o.nrm === -1 ? null : floats(o.nrm, 3),
     uvSets,
+    colors: o.col === -1 ? null : vertexColors(bytes, o.col, stride, n),
     indices,
   };
+}
+
+/** @param {Uint8Array} bytes @param {number} start @param {number} stride @param {number} count */
+function vertexColors(bytes, start, stride, count) {
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++)
+    for (let k = 0; k < 3; k++) out[i * 3 + k] = (bytes[start + i * stride + k] ?? 0) / 128;
+  return out;
 }
 
 /**

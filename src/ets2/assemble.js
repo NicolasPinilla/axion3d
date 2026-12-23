@@ -22,6 +22,7 @@ export const DEFAULT_SLOT_SIZE = 4096;
  * @property {Float32Array} positions x, y, z in truck space
  * @property {Float32Array} normals
  * @property {Float32Array | null} uvs paint UV (only for paintable pieces)
+ * @property {Float32Array | null} [colors] per-vertex tint of a scene: the workshop is painted with it
  * @property {Uint16Array} indices
  * @property {string} color approximate color when not paintable
  * @property {number} opacity
@@ -355,6 +356,7 @@ export async function assembleScene(vfs, pmdPath) {
       positions,
       normals,
       uvs: null,
+      colors: geo.colors,
       indices: windOutward(positions, normals, geo.indices),
       color: look.color,
       opacity: look.opacity,
