@@ -3,17 +3,517 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Visor de skins ETS2 en 3D, gratis y sin instalar | AXION3D</title>
     <meta
       name="description"
-      content="Visor 3D local de skins para Euro Truck Simulator 2. Lee tu propia copia del juego en el navegador."
+      content="Mira tu skin de Euro Truck Simulator 2 en 3D antes de entrar al juego. Pinta y el camión cambia al momento. Gratis, en el navegador y sin subir archivos."
     />
     <meta name="theme-color" content="#0d1117" />
+    <link rel="canonical" href="https://axion3d.vercel.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:site_name" content="AXION3D" />
+    <meta property="og:url" content="https://axion3d.vercel.app/" />
+    <meta property="og:title" content="Tu skin de ETS2 en 3D antes de jugar" />
+    <meta
+      property="og:description"
+      content="Pinta tu camión y míralo en 3D al momento. Gratis, en el navegador y sin instalar."
+    />
+    <meta property="og:image" content="https://axion3d.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Camión de Euro Truck Simulator 2 pintado, en 3D" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <link rel="apple-touch-icon" href="/brand/icon-192.png" />
-    <title>AXION3D</title>
+    <link rel="preload" as="image" href="/landing/volvo.fh_2024/poster.webp" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "AXION3D",
+        "url": "https://axion3d.vercel.app/",
+        "description": "Visor y editor 3D de skins para Euro Truck Simulator 2 que funciona en el navegador.",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "browserRequirements": "Chrome, Edge, Brave, Firefox o Safari en computador",
+        "inLanguage": "es",
+        "image": "https://axion3d.vercel.app/og.jpg",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://github.com/NicolasPinilla/axion3d/blob/main/LICENSE",
+        "author": { "@type": "Person", "name": "Nicolas Pinilla" }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Cuánto cuesta?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Nada. Es gratis y el código es abierto. El editor Photopea, que es de un tercero, muestra sus propios anuncios."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Qué es una skin?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "La pintura de un camión dentro del juego: una imagen plana que envuelve la carrocería, como un vinilo."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Necesito tener el juego?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sí. AXION3D no incluye camiones: los lee de tu copia de Euro Truck Simulator 2, con los DLC que tengas."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Mis archivos se suben?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. El juego se lee desde tu disco y tus diseños se guardan en tu navegador. El editor es Photopea, un servicio externo que solo se carga al pulsar Editar; según su política de privacidad, los archivos no salen de tu equipo."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Crea el mod para el juego?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Todavía no. Aquí diseñas y pruebas, y te llevas tu imagen en PNG; convertirla en un mod se hace aparte."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Se verá igual en el juego?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "La forma y la posición de tu diseño, sí. Los tonos cambian con la luz y el material, así que revísalos también en el juego."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Necesito saber de 3D?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Cargas una imagen o pintas sobre la plantilla, y las plantillas UV te muestran dónde cae cada pieza."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿En qué navegador funciona?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Mejor en Chrome, Edge o Brave, en computador. En Firefox y Safari puedes elegir la carpeta, pero sin recarga automática de texturas."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Funciona en el teléfono?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Hace falta un computador con el juego instalado."
+            }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="app"></div>
+    <aside class="lp-desktop-only" aria-label="Aviso">
+      <img src="/brand/emblem.png" alt="" width="72" height="72" />
+      <h2>Ábrelo en tu computador</h2>
+      <p>
+        AXION3D lee los camiones desde tu copia del juego, y eso solo se puede en un computador.
+      </p>
+      <button type="button" data-copy-link>Copiar enlace</button>
+    </aside>
+    <div id="app">
+      <main class="lp">
+        <nav class="lp-nav" aria-label="Principal">
+          <a class="lp-brand" href="#inicio">
+            <img src="/brand/emblem.png" alt="" width="30" height="30" />
+            <span>AXION 3D</span>
+          </a>
+          <div class="lp-links">
+            <a class="lp-link" href="#es">Qué es</a>
+            <a class="lp-link" href="#por-que">Por qué usarlo</a>
+            <a class="lp-link" href="#incluye">Qué incluye</a>
+            <a class="lp-link" href="#empezar">Cómo empezar</a>
+            <a class="lp-link" href="#preguntas">Preguntas</a>
+          </div>
+          <button type="button" class="lp-btn small" data-open-short>Elegir carpeta</button>
+        </nav>
+
+        <header class="lp-hero" id="inicio">
+          <h1>Diseña tu skin de ETS2. <span>Mírala puesta.</span></h1>
+          <div class="lp-pitch">
+            <p class="lp-lead">
+              Pinta tu camión de Euro Truck Simulator 2 y míralo puesto al momento. Sin crear el
+              mod, sin abrir el juego y sin instalar nada.
+            </p>
+            <div class="lp-actions">
+              <button type="button" class="lp-btn primary" data-open>
+                Elegir carpeta del juego
+              </button>
+              <button type="button" class="lp-btn" data-pick hidden>Elegir otra carpeta</button>
+              <button type="button" class="lp-link" data-forget hidden>Olvidar carpeta</button>
+              <button type="button" class="lp-link" data-fallback hidden>
+                ¿No te deja elegir la carpeta? Prueba así
+              </button>
+            </div>
+            <p class="error" role="alert" data-status></p>
+            <p class="lp-note">Gratis y sin cuenta. Tus archivos no se suben.</p>
+            <p class="lp-note lp-phone">
+              Ábrelo en el computador donde tienes el juego: en el móvil no hay carpeta que leer.
+            </p>
+          </div>
+          <figure class="lp-show">
+            <div class="lp-stage">
+              <video
+                muted
+                loop
+                playsinline
+                preload="metadata"
+                poster="/landing/volvo.fh_2024/poster.webp"
+                src="/landing/volvo.fh_2024/spin.webm"
+                aria-label="Camión de Euro Truck Simulator 2 con una skin, girando en 3D"
+              ></video>
+            </div>
+            <figcaption>
+              <span>Cambia de camión:</span>
+              <button type="button" data-truck="volvo.fh_2024" aria-pressed="true">
+                Volvo FH6
+              </button>
+              <button type="button" data-truck="scania.s_2016" aria-pressed="false">
+                Scania S
+              </button>
+              <button type="button" data-truck="daf.2021" aria-pressed="false">DAF NGD</button>
+              <button type="button" data-truck="man.tgx_2020" aria-pressed="false">MAN TGX</button>
+            </figcaption>
+          </figure>
+        </header>
+
+        <section class="lp-section" id="es">
+          <h2 class="lp-title">Qué es AXION3D</h2>
+          <p class="lp-intro">
+            Un visor y editor de skins que funciona en tu navegador. Lee los camiones de tu copia de
+            Euro Truck Simulator 2, les pone tu diseño y te deja girarlos para revisarlo. No es el
+            juego, no es un mod y no instala nada.
+          </p>
+          <ul class="lp-facts">
+            <li><b>Gratis</b><span>Sin planes ni pagos.</span></li>
+            <li><b>Sin cuenta</b><span>Entras y eliges la carpeta.</span></li>
+            <li><b>Sin instalar</b><span>Se usa desde el navegador.</span></li>
+            <li><b>Código abierto</b><span>Licencia MIT.</span></li>
+          </ul>
+        </section>
+
+        <section class="lp-section" id="por-que">
+          <h2 class="lp-big">Deja de reiniciar el juego por un color</h2>
+          <p class="lp-intro">
+            Cada vez que mueves una franja quieres saber cómo quedó. Ese viaje es lo que AXION3D te
+            ahorra.
+          </p>
+          <div class="lp-versus">
+            <div class="lp-before">
+              <h3>Como se hace siempre</h3>
+              <ol>
+                <li>Exportas la imagen</li>
+                <li>Armas el mod</li>
+                <li>Abres el juego</li>
+                <li>Vas al concesionario</li>
+                <li>Ves que la franja quedó torcida</li>
+                <li>Vuelves a empezar</li>
+              </ol>
+            </div>
+            <div class="lp-after">
+              <h3>Con AXION3D</h3>
+              <ol>
+                <li>Pintas</li>
+                <li>Lo ves en tu camión</li>
+              </ol>
+              <p>El mod lo armas una sola vez, cuando ya te gusta.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="lp-section">
+          <h2 class="lp-title">Cambia la pintura y míralo al instante</h2>
+          <figure class="lp-liveries">
+            <img
+              class="lp-shot"
+              data-livery-shot
+              src="/landing/livery-1.webp"
+              alt="Camión en 3D con una skin de franjas, junto a su plantilla de pintura"
+              width="1104"
+              height="754"
+              loading="lazy"
+              decoding="async"
+            />
+            <figcaption>
+              <button type="button" data-livery="1" aria-pressed="true">Ruta cian</button>
+              <button type="button" data-livery="2" aria-pressed="false">Blanco rubí</button>
+              <button type="button" data-livery="3" aria-pressed="false">Verde bosque</button>
+            </figcaption>
+          </figure>
+          <dl class="lp-rows">
+            <div class="lp-row">
+              <dt>Si es tu primera skin</dt>
+              <dd>
+                Tocas una parte del camión, se abre su dibujo y pintas ahí. No hace falta saber de
+                3D.
+              </dd>
+            </div>
+            <div class="lp-row">
+              <dt>Si ya diseñas en tu programa</dt>
+              <dd>
+                Sigues en Photoshop o GIMP: guardas en una carpeta y el camión se actualiza solo.
+              </dd>
+            </div>
+            <div class="lp-row">
+              <dt>Si pintas para tu empresa virtual</dt>
+              <dd>
+                Pruebas la skin en varios camiones y compartes una captura antes de publicarla.
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="lp-section" id="incluye">
+          <h2 class="lp-big">Todo lo que incluye, gratis</h2>
+          <article class="lp-area">
+            <div>
+              <h3>Lee tu juego</h3>
+              <p>Señalas la carpeta una vez y los camiones salen de tus archivos.</p>
+              <ul>
+                <li><b>Juego base y DLC</b> con los nombres en tu idioma.</li>
+                <li><b>Carpeta recordada</b> para la próxima visita.</li>
+              </ul>
+            </div>
+            <div
+              class="lp-crop"
+              role="img"
+              aria-label="Listas de camión, cabina, chasis y remolque"
+              style="
+                aspect-ratio: 520/54;
+                max-width: 520px;
+                background-image: url(/landing/desk.webp);
+                background-size: 276.92% auto;
+                background-position: 21.2% 0;
+              "
+            ></div>
+          </article>
+          <article class="lp-area">
+            <div>
+              <h3>Arma el camión</h3>
+              <p>Como en el concesionario, pieza por pieza.</p>
+              <ul>
+                <li><b>Cabina, chasis y accesorios</b> con miniatura de cada pieza.</li>
+                <li><b>Configuraciones de fábrica</b> para partir de un camión completo.</li>
+                <li><b>Remolque</b> del juego, para pintar el conjunto.</li>
+              </ul>
+            </div>
+            <div
+              class="lp-crop"
+              role="img"
+              aria-label="Lista de accesorios con una miniatura por pieza"
+              style="
+                aspect-ratio: 480/360;
+                max-width: 480px;
+                background-image: url(/landing/guide-build.webp);
+                background-size: 266.67% auto;
+                background-position: 9.5% 50%;
+              "
+            ></div>
+          </article>
+          <article class="lp-area">
+            <div>
+              <h3>Píntalo</h3>
+              <p>Desde donde prefieras trabajar.</p>
+              <ul>
+                <li><b>Editor junto al camión</b> con cambios en vivo.</li>
+                <li><b>Carpeta vigilada</b> para usar tu propio programa.</li>
+                <li><b>Plantillas UV</b>, la imagen plana de cada parte, con cuadrícula.</li>
+                <li><b>Puntos de referencia</b> que pasan del 3D a la plantilla.</li>
+                <li><b>Pinturas del juego</b> para comparar.</li>
+              </ul>
+            </div>
+            <div
+              class="lp-crop"
+              role="img"
+              aria-label="Plantilla UV con el punto tocado marcado"
+              style="
+                aspect-ratio: 400/552;
+                max-width: 400px;
+                background-image: url(/landing/desk.webp);
+                background-size: 360% auto;
+                background-position: 100% 27.91%;
+              "
+            ></div>
+          </article>
+          <article class="lp-area">
+            <div>
+              <h3>Revísalo y enséñalo</h3>
+              <p>Míralo por todos lados antes de entrar al juego.</p>
+              <ul>
+                <li><b>Siete vistas</b>, acabado brillante, mate o color exacto.</li>
+                <li><b>Fondos</b>: oscuro, claro, tu imagen o el taller del juego.</li>
+                <li><b>Captura</b> en 3D para compartir.</li>
+              </ul>
+            </div>
+            <div
+              class="lp-crop"
+              role="img"
+              aria-label="Camión con remolque y los botones de vista y acabado"
+              style="
+                aspect-ratio: 692/540;
+                max-width: 692px;
+                background-image: url(/landing/desk.webp);
+                background-size: 208.09% auto;
+                background-position: 45.45% 100%;
+              "
+            ></div>
+          </article>
+          <article class="lp-area">
+            <div>
+              <h3>Guárdalo</h3>
+              <p>Tu trabajo se queda contigo.</p>
+              <ul>
+                <li><b>Mis camiones</b>, con sus imágenes, en este navegador.</li>
+                <li><b>Respaldo</b> en un archivo que puedes abrir en otro equipo.</li>
+              </ul>
+            </div>
+            <div
+              class="lp-crop"
+              role="img"
+              aria-label="Pestaña Guardados con un camión guardado"
+              style="
+                aspect-ratio: 480/420;
+                max-width: 480px;
+                background-image: url(/landing/guide-save.webp);
+                background-size: 266.67% auto;
+                background-position: 9.5% 20%;
+              "
+            ></div>
+          </article>
+        </section>
+
+        <section class="lp-section lp-privacy">
+          <h2 class="lp-big">Tus archivos no salen de tu computador</h2>
+          <p>
+            El juego se lee desde tu disco y tus diseños se guardan en tu navegador. Sin cuentas y
+            sin servidor.
+          </p>
+        </section>
+
+        <section class="lp-section" id="empezar">
+          <h2 class="lp-title">Tu primera prueba en tres pasos</h2>
+          <ul class="lp-start">
+            <li>
+              <h3>Abre tu juego</h3>
+              <p>
+                Elige la carpeta <i>Euro Truck Simulator 2</i>. En Steam suele estar en
+                …\steamapps\common.
+              </p>
+            </li>
+            <li>
+              <h3>Elige tu camión</h3>
+              <p>Marca, cabina, chasis y accesorios, como los tienes en el juego.</p>
+            </li>
+            <li>
+              <h3>Pon tu pintura</h3>
+              <p>Carga una imagen o abre el editor. El camión cambia mientras trabajas.</p>
+            </li>
+          </ul>
+        </section>
+
+        <section class="lp-section lp-faq" id="preguntas">
+          <h2 class="lp-title">Preguntas frecuentes</h2>
+          <details>
+            <summary>¿Cuánto cuesta?</summary>
+            <p>
+              Nada. Es gratis y el código es abierto. El editor Photopea, que es de un tercero,
+              muestra sus propios anuncios.
+            </p>
+          </details>
+          <details>
+            <summary>¿Qué es una skin?</summary>
+            <p>
+              La pintura de un camión dentro del juego: una imagen plana que envuelve la carrocería,
+              como un vinilo.
+            </p>
+          </details>
+          <details>
+            <summary>¿Necesito tener el juego?</summary>
+            <p>
+              Sí. AXION3D no incluye camiones: los lee de tu copia de Euro Truck Simulator 2, con
+              los DLC que tengas.
+            </p>
+          </details>
+          <details>
+            <summary>¿Mis archivos se suben?</summary>
+            <p>
+              No. El juego se lee desde tu disco y tus diseños se guardan en tu navegador. El editor
+              es Photopea, un servicio externo que solo se carga al pulsar Editar; según su política
+              de privacidad, los archivos no salen de tu equipo.
+            </p>
+          </details>
+          <details>
+            <summary>¿Crea el mod para el juego?</summary>
+            <p>
+              Todavía no. Aquí diseñas y pruebas, y te llevas tu imagen en PNG; convertirla en un
+              mod se hace aparte.
+            </p>
+          </details>
+          <details>
+            <summary>¿Se verá igual en el juego?</summary>
+            <p>
+              La forma y la posición de tu diseño, sí. Los tonos cambian con la luz y el material,
+              así que revísalos también en el juego.
+            </p>
+          </details>
+          <details>
+            <summary>¿Necesito saber de 3D?</summary>
+            <p>
+              No. Cargas una imagen o pintas sobre la plantilla, y las plantillas UV te muestran
+              dónde cae cada pieza.
+            </p>
+          </details>
+          <details>
+            <summary>¿En qué navegador funciona?</summary>
+            <p>
+              Mejor en Chrome, Edge o Brave, en computador. En Firefox y Safari puedes elegir la
+              carpeta, pero sin recarga automática de texturas.
+            </p>
+          </details>
+          <details>
+            <summary>¿Funciona en el teléfono?</summary>
+            <p>No. Hace falta un computador con el juego instalado.</p>
+          </details>
+        </section>
+
+        <footer class="lp-section lp-footer">
+          <h2 class="lp-big">Pinta tu próximo camión hoy</h2>
+          <div class="lp-actions">
+            <button type="button" class="lp-btn primary" data-open>Elegir carpeta del juego</button>
+          </div>
+          <div class="lp-legal">
+            <img src="/brand/byline.png" alt="by Nexolabs" height="14" />
+            <p>No afiliado a SCS Software.</p>
+          </div>
+        </footer>
+      </main>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
