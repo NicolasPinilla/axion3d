@@ -1,6 +1,6 @@
 import { slotLabel } from '../catalog/categories.js';
 import { loadSii } from '../sii/sii.js';
-import { locatorsFor, visibleLocators } from './pmg.js';
+import { locatorsFor, visibleLocators, wheelSide } from './pmg.js';
 
 /** Prefix of the groups and texture slots of the trailer, which keeps them apart from the truck's. */
 export const TRAILER = 'trailer_';
@@ -83,7 +83,10 @@ export async function coupleTrailer({ vfs, trailer, truckLocators, loadModel, ad
     }
     for (const { file } of fitted.values()) {
       const model = await modelOf(file).catch(() => null);
-      if (model) await addModel(model, `${TRAILER}wheels`, 'Ruedas', hostOf(locator, offset), true);
+      if (!model) continue;
+      const host = hostOf(locator, offset);
+      const facing = wheelSide(model, locator.position[0] * host[0]);
+      await addModel(facing, `${TRAILER}wheels`, 'Ruedas', host, true);
     }
   }
   return missing;

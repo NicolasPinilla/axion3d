@@ -1,7 +1,14 @@
 import { loadSii } from '../sii/sii.js';
 import { mergeGeneral } from './general.js';
 import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
-import { locatorsFor, parsePmg, pieceGeometry, visibleLocators, visiblePieces } from './pmg.js';
+import {
+  locatorsFor,
+  parsePmg,
+  pieceGeometry,
+  visibleLocators,
+  visiblePieces,
+  wheelSide,
+} from './pmg.js';
 import { coupleTrailer, TRAILER } from './trailer.js';
 import { windOutward } from './winding.js';
 
@@ -228,8 +235,15 @@ export async function assembleTruck(
     for (const locator of locators) {
       const side = /^wheel_([fr])_/.exec(locator.name)?.[1];
       if (!side) continue;
+      const host = hostOf(locator);
       for (const model of wheelParts.get(side) ?? [])
-        await addModel(model, 'wheels', 'Ruedas', hostOf(locator), true);
+        await addModel(
+          wheelSide(model, locator.position[0] * host[0]),
+          'wheels',
+          'Ruedas',
+          host,
+          true,
+        );
     }
   }
   // right-hand drive interiors are mirrored: take them only for a cabin built that way

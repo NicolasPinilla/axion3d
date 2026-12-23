@@ -123,6 +123,20 @@ export function visibleParts(pmg) {
 }
 
 /**
+ * A wheel model carries both sides, as parts `l` and `r`: keep the one that faces out. Drawn
+ * together, the dish of the other side covers the hub.
+ * @template {{ pmg: Pmg }} M
+ * @param {M} model
+ * @param {number} outward where the outside of the wheel is in the model's own x axis
+ * @returns {M}
+ */
+export function wheelSide(model, outward) {
+  const other = outward < 0 ? 'r' : 'l';
+  const parts = model.pmg.parts.filter((p) => p.name !== other);
+  return { ...model, pmg: { ...model.pmg, parts } };
+}
+
+/**
  * Pieces of the visible parts.
  * @param {Pmg} pmg
  * @returns {PmgPiece[]}
