@@ -42,12 +42,27 @@ const game = () =>
         name: '@@Curtain@@',
       }),
       [`${DEALER}/full.sii`]: full,
-      [`${DEALER}/double.sii`]: preset(2, [part('.chassis', `${OWNED}/chassis/ch_3.sii`)]),
       [`${DEALER}/broken.sii`]: 'not a sii file',
     },
   });
 
 describe('listTrailers', () => {
+  it('reads a train, each trailer with its own parts', async () => {
+    const lead = unit('trailer', '.a', 'accessories[0]: .c1\nslave_trailer: .b');
+    const rear = unit('trailer', '.b', 'accessories[0]: .c2\nslave_trailer: null');
+    const chassis = `${OWNED}/chassis/ch_3.sii`;
+    const double = `SiiNunit\n{\n${lead}${rear}${part('.c1', chassis)}${part('.c2', chassis)}}\n`;
+    const vfs = await fakeGame({
+      'base.scs': {
+        [chassis]: sii('accessory_chassis_data', 'ch_3.acme', { name: '@@3 axles@@' }),
+        [`${DEALER}/double.sii`]: double,
+      },
+    });
+    const [train] = await listTrailers(vfs, locale);
+    expect(train.name).toBe('3 axles · doble');
+    expect(train.slaves).toEqual([{ chassis, body: null, accessories: [], wheels: [] }]);
+  });
+
   it('reads a factory trailer with its parts, wheels and names', async () => {
     const trailers = await listTrailers(await game(), locale);
     expect(trailers).toEqual([

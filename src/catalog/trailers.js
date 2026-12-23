@@ -3,6 +3,11 @@ import { loadSii } from '../sii/sii.js';
 // The game's trailer dealer sells trailers ready built: chassis, body, accessories and wheels that
 // are known to go together. Those are what the viewer offers, so no invalid combination can be made.
 const DEALER_ROOT = 'def/vehicle/trailer_dealer';
+const OWNED_ROOT = 'def/vehicle/trailer_owned';
+
+/**
+ * @typedef {Pick<Trailer, 'chassis' | 'body' | 'accessories' | 'wheels'>} TrailerUnit
+ */
 
 /**
  * @typedef {object} Trailer
@@ -15,11 +20,13 @@ const DEALER_ROOT = 'def/vehicle/trailer_dealer';
  * @property {string[]} units chassis and body unit names, which paint jobs are made for
  * @property {{ file: string, slot: string }[]} accessories .sii path and the locator it hangs on
  * @property {{ file: string, side: 'f' | 'r', offset: number }[]} wheels wheel parts by first wheel
+ * @property {TrailerUnit[]} [slaves] what is towed behind the first one, in order: the other trailers
+ *   of a train and the dollies between them
  */
 
 /**
- * Every single trailer of every dealer, by brand and name. Trains of two or three trailers and
- * unreadable files are left out.
+ * Every trailer of every dealer, single or in a train, by brand and name.
+ * Unreadable files are left out.
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {import('./locale.js').Locale} locale
  * @returns {Promise<Trailer[]>}
@@ -41,29 +48,41 @@ export async function listTrailers(vfs, locale) {
   /** @param {unknown} key */
   const word = (key) => (typeof key === 'string' && key ? locale.resolve(key) : '');
 
-  /** @type {Trailer[]} */
-  const out = [];
+  /** @type {{ brand: string, id: string, trailer: Omit<Trailer, 'id' | 'brand' | 'name' | 'units'> }[]} */
+  const found = [];
   for (const brand of (await vfs.list(DEALER_ROOT))?.dirs ?? []) {
     const dir = `${DEALER_ROOT}/${brand}`;
     for (const f of (await vfs.list(dir))?.files ?? []) {
       if (!f.endsWith('.sii')) continue;
       const trailer = await readPreset(vfs, `${dir}/${f}`).catch(() => null);
-      if (!trailer) continue;
-      const data = await unitOf(`def/vehicle/trailer_owned/${trailer.owner}/data.sii`);
-      const [maker, series] = [data.props.info ?? []].flat().map(word);
-      const body = trailer.body ? await unitOf(trailer.body) : null;
-      const chassis = await unitOf(trailer.chassis);
-      const load = body ? word(body.props.name) : series;
-      const axles = word(chassis.props.name);
-      out.push({
-        ...trailer,
-        units: [chassis.name, body?.name ?? ''].filter(Boolean),
-        id: `${brand}/${f.replace(/\.sii$/, '')}`,
-        // SCS leaves its own trailers without a brand: the dealer folder names it
-        brand: maker || brand.toUpperCase(),
-        name: [load, axles].filter(Boolean).join(' · ') || trailer.owner,
-      });
+      if (trailer) found.push({ brand, id: `${brand}/${f.replace(/\.sii$/, '')}`, trailer });
     }
+  }
+  /** @type {Trailer[]} */
+  const out = [];
+  for (const { brand, id, trailer } of found) {
+    const data = await unitOf(`${OWNED_ROOT}/${trailer.owner}/data.sii`);
+    const [maker, series] = [data.props.info ?? []].flat().map(word);
+    const body = trailer.body ? await unitOf(trailer.body) : null;
+    const chassis = await unitOf(trailer.chassis);
+    const load = body ? word(body.props.name) : series;
+    const axles = word(chassis.props.name);
+    const units = [chassis.name, body?.name ?? ''];
+    for (const slave of trailer.slaves ?? []) {
+      units.push((await unitOf(slave.chassis)).name);
+      if (slave.body) units.push((await unitOf(slave.body)).name);
+    }
+    // a dolly only joins two trailers: it is not one more
+    const towed = (trailer.slaves ?? []).filter((s) => !s.chassis.includes('dolly')).length;
+    const train = ['', 'doble', 'triple'][towed] ?? '';
+    out.push({
+      ...trailer,
+      units: [...new Set(units.filter(Boolean))],
+      id,
+      // SCS leaves its own trailers without a brand: the dealer folder names it
+      brand: maker || brand.toUpperCase(),
+      name: [load, axles, train].filter(Boolean).join(' · ') || trailer.owner,
+    });
   }
   return out.sort((a, b) => a.brand.localeCompare(b.brand) || a.name.localeCompare(b.name));
 }
@@ -71,13 +90,36 @@ export async function listTrailers(vfs, locale) {
 /**
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {string} file
- * @returns {Promise<Omit<Trailer, 'id' | 'brand' | 'name' | 'units'> | null>} null for a train or a preset
+ * @returns {Promise<Omit<Trailer, 'id' | 'brand' | 'name' | 'units'> | null>} null for a preset
  *   without chassis
  */
 async function readPreset(vfs, file) {
   const units = await loadSii((p) => vfs.readText(p), file);
-  if (units.filter((u) => u.type === 'trailer').length !== 1) return null;
-  /** @type {Omit<Trailer, 'id' | 'brand' | 'name' | 'units'>} */
+  const trailers = units.filter((u) => u.type === 'trailer');
+  if (!trailers.length) return null;
+  // a lone trailer owns every part; in a train each one lists its own
+  if (trailers.length === 1) {
+    const only = readUnit(units);
+    return only.chassis ? only : null;
+  }
+  const chain = trailers.map(({ props }) => {
+    const names = new Set([props.accessories ?? []].flat());
+    return readUnit(units.filter((u) => names.has(u.name)));
+  });
+  if (chain.some((t) => !t.chassis)) return null;
+  const [first, ...rest] = chain;
+  const slaves = rest.map(({ chassis, body, accessories, wheels }) => ({
+    chassis,
+    body,
+    accessories,
+    wheels,
+  }));
+  return { ...first, slaves };
+}
+
+/** The parts one trailer is made of. @param {import('../sii/sii.js').SiiUnit[]} units */
+function readUnit(units) {
+  /** @type {Omit<Trailer, 'id' | 'brand' | 'name' | 'units' | 'slaves'>} */
   const out = { owner: '', chassis: '', body: null, accessories: [], wheels: [] };
   for (const { props } of units) {
     if (typeof props.data_path !== 'string') continue;
@@ -101,5 +143,5 @@ async function readPreset(vfs, file) {
       out.accessories.push({ file: path, slot: named || slot });
     }
   }
-  return out.chassis ? out : null;
+  return out;
 }

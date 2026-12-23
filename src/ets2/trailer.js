@@ -14,7 +14,8 @@ const UPRIGHT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /**
  * Couple a trailer of the game's dealer to the truck: chassis, body, accessories and wheels, moved
- * so the trailer's king pin sits on the truck's fifth wheel.
+ * so the trailer's king pin sits on the truck's fifth wheel. In a train each one after the first
+ * hangs on the rear coupling of the one ahead.
  * @param {object} rig
  * @param {import('../vfs/vfs.js').Vfs} rig.vfs
  * @param {import('../catalog/trailers.js').Trailer} rig.trailer
@@ -32,61 +33,68 @@ export async function coupleTrailer({ vfs, trailer, truckLocators, loadModel, ad
     return typeof path === 'string' && path ? loadModel(path.replace(/^\//, '')) : null;
   };
 
-  const chassis = await modelOf(trailer.chassis);
-  if (!chassis) throw new Error(`Falta el chasis del remolque ${trailer.id}`);
-  const locators = visibleLocators(chassis.pmg);
-  const pin = locators.find((l) => l.name === 'hook');
-  const fifthWheel = truckLocators
-    .filter((l) => l.name.startsWith('hook'))
-    .sort((a, b) => a.name.localeCompare(b.name))[0];
-  if (!pin || !fifthWheel) return ['hook'];
-  // only along the ground: the wheels of both stay on the floor
-  const offset = [fifthWheel.position[0] - pin.position[0], 0];
-  offset.push(fifthWheel.position[2] - pin.position[2]);
-
-  const origin = [...UPRIGHT, ...offset];
-  await addModel(chassis, `${TRAILER}chassis`, trailer.name, origin);
-
-  const hangers = locators.map((l) => ({ ...l, host: hostOf(l, offset) }));
-  const spot = locators.find((l) => l.name === 'body');
-  if (trailer.body && spot) {
-    const body = await modelOf(trailer.body);
-    if (body) {
-      const host = hostOf(spot, offset);
-      await addModel(body, `${TRAILER}body`, trailer.name, host);
-      // shortcut: bodies hang unrotated in the game, so their own mount points are only moved
-      const at = [0, 1, 2].map((i) => host[9 + i]);
-      hangers.push(...visibleLocators(body.pmg).map((l) => ({ ...l, host: hostOf(l, at) })));
-    }
-  }
-
   /** @type {string[]} */
   const missing = [];
-  for (const { file, slot } of trailer.accessories) {
-    const model = await modelOf(file, 'exterior_model').catch(() => null);
-    if (!model) continue;
-    const found = locatorsFor(hangers, slot);
-    if (!found.length) missing.push(`${TRAILER}${slot}`);
-    for (const { host } of found) await addModel(model, `${TRAILER}${slot}`, slotLabel(slot), host);
-  }
+  /** @type {number[] | undefined} where the next trailer hangs */
+  let coupling = truckLocators
+    .filter((l) => l.name.startsWith('hook'))
+    .sort((a, b) => a.name.localeCompare(b.name))[0]?.position;
 
-  // wheels are numbered two to an axle; each part says from which one on it is fitted
-  for (const locator of locators) {
-    const [, side, index] = /^wheel_([fr])_(\d+)/.exec(locator.name) ?? [];
-    if (!side) continue;
-    /** @type {Map<string, { file: string, offset: number }>} */
-    const fitted = new Map();
-    for (const wheel of trailer.wheels) {
-      const kind = wheel.file.split('/').at(-2) ?? '';
-      if (wheel.side !== side || wheel.offset > Number(index)) continue;
-      if (wheel.offset >= (fitted.get(kind)?.offset ?? 0)) fitted.set(kind, wheel);
+  for (const [n, unit] of [trailer, ...(trailer.slaves ?? [])].entries()) {
+    const prefix = n ? `${TRAILER}${n + 1}_` : TRAILER;
+    const chassis = await modelOf(unit.chassis);
+    if (!chassis) throw new Error(`Falta el chasis del remolque ${trailer.id}`);
+    const locators = visibleLocators(chassis.pmg);
+    const pin = locators.find((l) => l.name === 'hook');
+    if (!pin || !coupling) return [...missing, 'hook'];
+    // only along the ground: the wheels of all of them stay on the floor
+    /** @type {number[]} */
+    const offset = [coupling[0] - pin.position[0], 0, coupling[2] - pin.position[2]];
+    const rear = locators.find((l) => l.name === 's_hook')?.position;
+    coupling = rear && [rear[0] + offset[0], rear[1], rear[2] + offset[2]];
+
+    await addModel(chassis, `${prefix}chassis`, trailer.name, [...UPRIGHT, ...offset]);
+
+    const hangers = locators.map((l) => ({ ...l, host: hostOf(l, offset) }));
+    const spot = locators.find((l) => l.name === 'body');
+    if (unit.body && spot) {
+      const body = await modelOf(unit.body);
+      if (body) {
+        const host = hostOf(spot, offset);
+        await addModel(body, `${prefix}body`, trailer.name, host);
+        // shortcut: bodies hang unrotated in the game, so their own mount points are only moved
+        const at = [0, 1, 2].map((i) => host[9 + i]);
+        hangers.push(...visibleLocators(body.pmg).map((l) => ({ ...l, host: hostOf(l, at) })));
+      }
     }
-    for (const { file } of fitted.values()) {
-      const model = await modelOf(file).catch(() => null);
+
+    for (const { file, slot } of unit.accessories) {
+      const model = await modelOf(file, 'exterior_model').catch(() => null);
       if (!model) continue;
-      const host = hostOf(locator, offset);
-      const facing = wheelSide(model, locator.position[0] * host[0]);
-      await addModel(facing, `${TRAILER}wheels`, 'Ruedas', host, true);
+      const found = locatorsFor(hangers, slot);
+      if (!found.length) missing.push(`${prefix}${slot}`);
+      for (const { host } of found)
+        await addModel(model, `${prefix}${slot}`, slotLabel(slot), host);
+    }
+
+    // wheels are numbered two to an axle; each part says from which one on it is fitted
+    for (const locator of locators) {
+      const [, side, index] = /^wheel_([fr])_(\d+)/.exec(locator.name) ?? [];
+      if (!side) continue;
+      /** @type {Map<string, { file: string, offset: number }>} */
+      const fitted = new Map();
+      for (const wheel of unit.wheels) {
+        const kind = wheel.file.split('/').at(-2) ?? '';
+        if (wheel.side !== side || wheel.offset > Number(index)) continue;
+        if (wheel.offset >= (fitted.get(kind)?.offset ?? 0)) fitted.set(kind, wheel);
+      }
+      for (const { file } of fitted.values()) {
+        const model = await modelOf(file).catch(() => null);
+        if (!model) continue;
+        const host = hostOf(locator, offset);
+        const facing = wheelSide(model, locator.position[0] * host[0]);
+        await addModel(facing, `${TRAILER}wheels`, 'Ruedas', host, true);
+      }
     }
   }
   return missing;

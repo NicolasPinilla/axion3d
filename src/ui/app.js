@@ -853,6 +853,17 @@ export function startApp(root) {
       return wanted.find((id) => slots.some((s) => s.id === id)) ?? null;
     }
 
+    /** Every slot a paint job goes on: a train has one per trailer. */
+    function paintSlots(/** @type {PaintTarget} */ target) {
+      const first = paintSlot(target);
+      if (!first) return [];
+      if (target === 'truck') return [first];
+      const others = (state.model?.slots ?? [])
+        .map((s) => s.id)
+        .filter((id) => /^trailer_\d+_(general|body)$/.test(id));
+      return [first, ...others];
+    }
+
     const paintOf = (/** @type {PaintTarget} */ target) =>
       target === 'trailer' ? state.trailerPaint : state.paint;
 
@@ -882,8 +893,8 @@ export function startApp(root) {
         .then((/** @type {import('../catalog/paintjobs.js').PaintJob[]} */ jobs) => {
           if (paint.key !== key) return;
           paint.jobs = jobs;
-          const slot = paintSlot(target);
-          if (slot && state.images.get(slot)?.game) textures.resetImage(slot);
+          for (const slot of paintSlots(target))
+            if (state.images.get(slot)?.game) textures.resetImage(slot);
           if (state.tab === 'paint') renderBody();
         })
         .catch((e) => showError(e instanceof Error ? e.message : T.genericError));
@@ -927,8 +938,7 @@ export function startApp(root) {
         onClear: () => {
           paint.chosen = null;
           viewer?.setSolidColor(null, target === 'trailer');
-          const slot = paintSlot(target);
-          if (slot) textures.resetImage(slot);
+          for (const slot of paintSlots(target)) textures.resetImage(slot);
           renderBody();
         },
       });
@@ -977,12 +987,14 @@ export function startApp(root) {
         full.getContext('2d')?.drawImage(canvas, 0, 0, full.width, full.height);
         const blob = await new Promise((resolve) => full.toBlob(resolve, 'image/png'));
         if (paint.chosen === job && blob) {
-          await textures.loadImage(
-            slot,
-            new File([/** @type {Blob} */ (blob)], `${job.id}.png`, { type: 'image/png' }),
-          );
-          const placed = state.images.get(slot);
-          if (placed) placed.game = true;
+          const file = new File([/** @type {Blob} */ (blob)], `${job.id}.png`, {
+            type: 'image/png',
+          });
+          for (const each of paintSlots(target)) {
+            await textures.loadImage(each, file);
+            const placed = state.images.get(each);
+            if (placed) placed.game = true;
+          }
           viewer?.setSolidColor(colorToHex(job.base), target === 'trailer');
           renderDeskPanel();
         }

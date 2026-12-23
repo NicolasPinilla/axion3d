@@ -307,8 +307,13 @@ export async function assembleTruck(
       kept,
       slots.filter((s) => !towed.includes(s)),
     ),
-    ...mergeGeneral(kept, towed, `${TRAILER}body`, `${TRAILER}general`),
   ];
+  // and so is each trailer of a train: "trailer_", "trailer_2_", ...
+  const prefixOf = (/** @type {string} */ id) => /^trailer_(\d+_)?/.exec(id)?.[0] ?? TRAILER;
+  for (const prefix of new Set(towed.map((s) => prefixOf(s.id)))) {
+    const own = towed.filter((s) => prefixOf(s.id) === prefix);
+    textures.push(...mergeGeneral(kept, own, `${prefix}body`, `${prefix}general`));
+  }
   return { pieces: kept, slots: textures, groups, missing };
 }
 
