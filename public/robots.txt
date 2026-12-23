@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://axion3d.vercel.app/sitemap.xml
