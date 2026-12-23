@@ -1,4 +1,5 @@
 // PMD v4 material lists, .mat files and the color approximation used for non-paintable parts.
+import { decodeToken } from './pmg.js';
 
 /**
  * Material paths referenced by a PMD v4 (`/material/...mat` or `/automat/xx/<hash>.mat`).
@@ -18,6 +19,32 @@ export function parsePmdMaterials(bytes) {
     let end = start;
     while (end < bytes.length && bytes[end] !== 0) end++;
     out.push(decoder.decode(bytes.subarray(start, end)));
+  }
+  return out;
+}
+
+/**
+ * The variants of a model: which of its parts each one shows. A definition names the one it wants.
+ * @param {Uint8Array} bytes a PMD v4
+ * @returns {Map<string, boolean[]>} variant name to visibility, one flag per part
+ */
+export function parsePmdVariants(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u = (/** @type {number} */ o) => dv.getUint32(o, true);
+  const [variants, parts, , size] = [16, 20, 24, 28].map(u);
+  const [names, ranges, values, attribs] = [40, 44, 48, 52].map(u);
+  const token = (/** @type {number} */ o) => decodeToken(dv.getBigUint64(o, true));
+  /** @type {Map<string, boolean[]>} */
+  const out = new Map();
+  for (let v = 0; v < variants; v++) {
+    const shown = Array.from({ length: parts }, (_, p) => {
+      for (let a = u(ranges + p * 8); a < u(ranges + p * 8 + 4); a++) {
+        const at = attribs + a * 16;
+        if (token(at) === 'visible') return u(values + v * size + u(at + 12)) !== 0;
+      }
+      return true;
+    });
+    out.set(token(names + v * 8), shown);
   }
   return out;
 }
@@ -44,7 +71,9 @@ export function parseMat(text) {
  * @typedef {object} MaterialLook
  * @property {boolean} paintable the piece takes the user's skin (truckpaint effect)
  * @property {boolean} [altUv] the skin goes on the piece's second UV set
- * @property {boolean} skip not drawn (shadow helpers, overlays)
+ * @property {boolean} skip not drawn (shadow helpers, dirt and similar overlays)
+ * @property {boolean} overlay laid flat on another surface: reflective tape, plates, lettering
+ * @property {boolean} tinted the model colors it vertex by vertex: red tape, orange side lamps
  * @property {string} color approximate color for non-paintable pieces
  * @property {number} opacity
  * @property {string | null} map base texture of the material, when it can be shown as is
@@ -65,6 +94,8 @@ export function classifyMaterial(mat) {
     return {
       paintable: false,
       skip: false,
+      overlay: false,
+      tinted: false,
       color: '#777777',
       opacity: 1,
       map: null,
@@ -75,7 +106,8 @@ export function classifyMaterial(mat) {
     };
   const { effect } = mat;
   const s = mat.sources.join(' ');
-  const skip = /shadowonly|fakeshadow|\.over\b|\.none\./.test(effect);
+  const overlay = /(decal|dif\.spec)\.over\b/.test(effect);
+  const skip = !overlay && /shadowonly|fakeshadow|\.over\b|\.none\./.test(effect);
   const paintable = effect.includes('truckpaint');
   /** @type {[string, number]} */
   let [color, opacity] = ['#777777', 1];
@@ -92,14 +124,16 @@ export function classifyMaterial(mat) {
   // the tiling textures shared by every truck only make sense under the game's own shading
   const shared = first.includes('/share/textures/');
   const textured =
-    !paintable && !skip && !/glass|lamp|weight/.test(effect) && first.endsWith('.tobj') && !shared;
-  const cutout = /alpha|decal|tsa/.test(effect);
+    !paintable && !skip && !/glass|weight/.test(effect) && first.endsWith('.tobj') && !shared;
+  const cutout = overlay || /alpha|decal|tsa/.test(effect);
   const glow = /\blum\b|\.add\.(?!env)/.test(effect) && !/weight/.test(effect);
   const metal = /alu|metal|chrome/.test(s);
   return {
     paintable,
     altUv: effect.includes('altuv'),
     skip,
+    overlay,
+    tinted: overlay || effect.includes('lamp'),
     color,
     opacity,
     map: textured ? first : null,

@@ -1,6 +1,6 @@
 import { slotLabel } from '../catalog/categories.js';
 import { loadSii } from '../sii/sii.js';
-import { locatorsFor, shiftTyre, visibleLocators, wheelSide } from './pmg.js';
+import { locatorsFor, shiftTyre, variantOf, visibleLocators, wheelSide } from './pmg.js';
 
 /** Prefix of the groups and texture slots of the trailer, which keeps them apart from the truck's. */
 export const TRAILER = 'trailer_';
@@ -9,7 +9,7 @@ const UPRIGHT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /**
  * @typedef {import('./pmg.js').PmgLocator} Locator
- * @typedef {{ pmg: import('./pmg.js').Pmg, materials: string[] }} Model
+ * @typedef {{ pmg: import('./pmg.js').Pmg, materials: string[], variants?: Map<string, boolean[]> }} Model
  */
 
 /**
@@ -30,7 +30,9 @@ export async function coupleTrailer({ vfs, trailer, truckLocators, loadModel, ad
   const modelOf = async (file, key = 'model') => {
     const unit = (await loadSii((p) => vfs.readText(p), file))[0];
     const path = unit?.props[key];
-    return typeof path === 'string' && path ? loadModel(path.replace(/^\//, '')) : null;
+    if (typeof path !== 'string' || !path) return null;
+    const variant = typeof unit?.props.variant === 'string' ? unit.props.variant : 'default';
+    return variantOf(await loadModel(path.replace(/^\//, '')), variant);
   };
 
   /** @type {string[]} */

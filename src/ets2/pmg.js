@@ -149,6 +149,23 @@ export function shiftTyre(host, x, shift) {
 }
 
 /**
+ * A model with only the parts of one variant. A coupled trailer also has its legs up, whatever the
+ * variant says: the game swaps them when it couples.
+ * @template {{ pmg: Pmg, variants?: Map<string, boolean[]> }} M
+ * @param {M} model
+ * @param {string} variant
+ * @returns {M}
+ */
+export function variantOf(model, variant) {
+  const shown = model.variants?.get(variant) ?? model.variants?.get('default');
+  const parts = model.pmg.parts.filter((p, i) => {
+    if (p.name === 'brace_on') return false;
+    return p.name === 'brace_off' || (shown?.[i] ?? true);
+  });
+  return { ...model, pmg: { ...model.pmg, parts } };
+}
+
+/**
  * Pieces of the visible parts.
  * @param {Pmg} pmg
  * @returns {PmgPiece[]}

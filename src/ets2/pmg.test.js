@@ -9,6 +9,7 @@ import {
   visiblePieces,
   locatorsFor,
   shiftTyre,
+  variantOf,
   wheelSide,
 } from './pmg.js';
 
@@ -137,5 +138,19 @@ describe('shiftTyre', () => {
   it('moves a tyre outwards on either side when the shift is negative', () => {
     expect(shiftTyre(host, 0.8, -0.2)[9]).toBeCloseTo(1);
     expect(shiftTyre(host, -0.8, -0.2)[9]).toBeCloseTo(0.6);
+  });
+});
+
+describe('variantOf', () => {
+  const part = (/** @type {string} */ name) => /** @type {any} */ ({ name });
+  const model = {
+    pmg: /** @type {any} */ ({ parts: ['body', 'brace_off', 'brace_on', 'reefer'].map(part) }),
+    variants: new Map([['insulated', [true, false, true, false]]]),
+  };
+
+  it('keeps the parts of the variant, with the legs up', () => {
+    expect(
+      variantOf(model, 'insulated').pmg.parts.map((/** @type {{ name: string }} */ p) => p.name),
+    ).toEqual(['body', 'brace_off']);
   });
 });

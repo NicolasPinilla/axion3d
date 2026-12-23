@@ -414,9 +414,14 @@ export class Viewer {
       const uvs = piece.uvs ?? (piece.map ? piece.mapUv : null);
       if (uvs) geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
       geometry.setIndex(new THREE.BufferAttribute(piece.indices, 1));
+      if (piece.colors && !piece.paintSlot) {
+        const linear = piece.colors.map((c) => c ** 2.2);
+        geometry.setAttribute('color', new THREE.BufferAttribute(linear, 3));
+      }
       const material =
         (piece.paintSlot && this.slots.get(piece.paintSlot)?.material) ||
         new THREE.MeshStandardMaterial({
+          vertexColors: geometry.hasAttribute('color'),
           color: piece.color,
           roughness: piece.metal ? 0.35 : 0.6,
           metalness: piece.metal ? 0.85 : 0.2,
@@ -424,6 +429,10 @@ export class Viewer {
           transparent: piece.opacity < 1,
           opacity: piece.opacity,
           depthWrite: piece.opacity >= 1,
+          // tape and lettering lie on the panel under them: drawn just in front of it
+          polygonOffset: piece.overlay,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -4,
           wireframe: this.wireframe,
         });
       if (piece.map && piece.mapUv && !piece.paintSlot) {
