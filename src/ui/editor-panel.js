@@ -13,7 +13,8 @@ const EVERY = 4000;
 const showScript = (name) =>
   `var f=0; for(var i=0;i<app.documents.length;i++) if(app.documents[i].name==${JSON.stringify(name)}){app.activeDocument=app.documents[i]; f=1;} app.echoToOE(String(f));`;
 
-const GUIDE_SCRIPT = `var d=app.activeDocument; var g=d.layers[0]; g.name="${GUIDE}"; g.allLocked=true; d.activeLayer=d.layers[d.layers.length-1];`;
+// "done" comes before the guide is placed: the script answers "0" until its layer is there
+const GUIDE_SCRIPT = `var d=app.activeDocument; if(d.layers.length<2) app.echoToOE("0"); else { var g=d.layers[0]; g.name="${GUIDE}"; g.allLocked=true; d.activeLayer=d.layers[d.layers.length-1]; app.echoToOE("1"); }`;
 
 // Hiding the guide would fill the undo history: the state from before the export is put back.
 const EXPORT_SCRIPT = `var d=app.activeDocument; var was=d.activeHistoryState; var g=null; for(var i=0;i<d.layers.length;i++) if(d.layers[i].name=="${GUIDE}") g=d.layers[i]; app.echoToOE(d.name); if(g) g.visible=false; d.saveToOE("png"); if(g) d.activeHistoryState=was;`;
@@ -92,7 +93,6 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
       h('label', { class: 'check' }, auto, T.editorAuto),
       h('button', { class: 'btn small ghost', onClick: close }, T.editorClose),
     ),
-    h('p', { class: 'hint' }, T.editorNotice),
     status,
     frame,
   );
@@ -138,6 +138,16 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
     }
   }
 
+  /** Name and lock the guide once Photopea has placed it. @param {ReturnType<typeof photopea>} on */
+  async function lockGuide(on) {
+    for (let tries = 0; tries < 100; tries++) {
+      const [placed] = await on.send(GUIDE_SCRIPT);
+      if (placed === '1') return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(T.genericError);
+  }
+
   return {
     /** True once the editor is loaded, with work that leaving the page would lose. */
     loaded: () => editor !== null,
@@ -165,7 +175,7 @@ export function editorPanel({ root, slots, nameOf, picture, guide, apply, onTogg
           await editor.send(await (await picture(slotId)).arrayBuffer());
           await editor.send(`app.activeDocument.name=${JSON.stringify(name)};`);
           await editor.send(`app.open(${JSON.stringify(guide(slotId))}, null, true);`);
-          await editor.send(GUIDE_SCRIPT);
+          await lockGuide(editor);
         }
         status.textContent = '';
       } catch (e) {

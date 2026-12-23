@@ -895,7 +895,12 @@ export function startApp(root) {
           0,
           0,
         );
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        // the game's masks are small and a plain color has none: what gets edited, saved and
+        // exported is a picture of full size
+        const full = document.createElement('canvas');
+        full.width = full.height = Math.max(size, state.templateSize);
+        full.getContext('2d')?.drawImage(canvas, 0, 0, full.width, full.height);
+        const blob = await new Promise((resolve) => full.toBlob(resolve, 'image/png'));
         if (paint.chosen === job && blob) {
           await textures.loadImage(
             slot,
