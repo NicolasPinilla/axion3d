@@ -96,13 +96,11 @@ export function renderGarage(root, view) {
       name,
       h('button', { class: 'btn small primary', disabled: view.busy }, T.save),
     ),
-    h('p', { class: 'hint' }, T.savedHint),
     h('h3', {}, T.myTrucks),
     ...(saved.length ? saved : [h('p', { class: 'hint' }, T.noSaved)]),
     h('h3', {}, T.dealer),
     ...(dealer.length ? dealer : [h('p', { class: 'hint' }, T.noDealer)]),
     h('h3', {}, T.backup),
-    h('p', { class: 'hint' }, T.backupHint),
     h(
       'div',
       { class: 'row-actions' },

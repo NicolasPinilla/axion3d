@@ -150,8 +150,18 @@ export function startApp(root) {
       h(
         'div',
         { class: 'busy', role: 'status' },
-        h('div', { class: 'spinner' }),
+        h('img', { class: 'busy-mark', src: '/brand/emblem.png', alt: '' }),
+        h('div', { class: 'busy-stripe', 'aria-hidden': 'true' }),
         h('p', {}, message),
+        // the two steps before the viewer: the folder is chosen and the game is being read
+        h(
+          'ol',
+          { class: 'busy-steps' },
+          T.loadingSteps.map((step, i) =>
+            h('li', { class: i === 0 ? 'done' : i === 1 ? 'now' : '' }, step),
+          ),
+        ),
+        h('p', { class: 'hint' }, T.readOnly),
       ),
     );
   }
@@ -210,10 +220,16 @@ export function startApp(root) {
     const toast = h('div', { class: 'toast', role: 'alert', hidden: true });
     const loading = h(
       'div',
-      { class: 'stage-loading', hidden: true },
-      h('div', { class: 'spinner' }),
+      // until the first truck is ready it covers the whole screen; later it is a small card
+      { class: 'stage-loading cover', role: 'status' },
+      h('img', { class: 'busy-mark', src: '/brand/emblem.png', alt: '' }),
+      h('div', { class: 'busy-stripe', 'aria-hidden': 'true' }),
       h('span', {}, T.loadingTruck),
     );
+    function stopLoading() {
+      loading.hidden = true;
+      loading.classList.remove('cover');
+    }
     const toolbar = h('div', { class: 'toolbar' });
     const canvasHost = h('div', { class: 'canvas-host' });
     const pickerRoot = h('aside', { class: 'picker', hidden: true, 'aria-label': T.tabs.acc });
@@ -236,11 +252,11 @@ export function startApp(root) {
         h(
           'div',
           { class: 'top-actions' },
-          h('button', { class: 'btn small', onClick: takeScreenshot }, T.screenshot),
+          h('button', { class: 'btn small primary', onClick: takeScreenshot }, T.screenshot),
           h(
             'button',
             {
-              class: 'btn small',
+              class: 'btn small ghost',
               // what was painted in the editor and not applied goes with the page
               onClick: () => {
                 if (!editor.loaded() || window.confirm(T.editorLeave))
@@ -275,6 +291,7 @@ export function startApp(root) {
       .catch(() => {});
     /** Opens the accessories tab on one mount point. @param {string} group */
     function showAccessory(group) {
+      showSidebar();
       state.tab = 'acc';
       state.category = categoryOf(group);
       state.focus = group;
@@ -304,6 +321,7 @@ export function startApp(root) {
 
     /** @param {boolean} closed */
     function setDeskClosed(closed) {
+      if (!closed) showPanel('desk', true);
       state.deskClosed = closed;
       localStorage.setItem(DESK_KEY, closed ? '1' : '0');
       renderDeskPanel();
@@ -422,6 +440,9 @@ export function startApp(root) {
       ),
       backgroundPicker(),
     );
+    const backdrops = /** @type {HTMLSelectElement} */ (lookGroup.querySelectorAll('select')[1]);
+    backdrops.value = 'workshop';
+    viewer.setBackground('workshop');
 
     /** @param {string} message */
     function showError(message) {
@@ -429,6 +450,55 @@ export function startApp(root) {
       toast.hidden = false;
       setTimeout(() => (toast.hidden = true), 6000);
     }
+
+    // ---- floating panels ------------------------------------------------------------------
+    // each one can be hidden from the top bar; the sections fold to their icons and the
+    // controls to one button
+    const floating = { side, desk, tools: toolbar };
+    /** @type {Partial<Record<keyof typeof floating, HTMLElement>>} */
+    const toggles = {};
+
+    /** @param {keyof typeof floating} id @param {boolean} on */
+    function showPanel(id, on) {
+      floating[id].hidden = !on;
+      workspace.classList.toggle(`${id}-off`, !on);
+      toggles[id]?.setAttribute('aria-pressed', String(on));
+    }
+
+    function showSidebar() {
+      showPanel('side', true);
+      workspace.classList.remove('side-folded');
+    }
+
+    const panelBar = h('div', { class: 'panel-toggles' });
+    for (const id of /** @type {(keyof typeof floating)[]} */ (Object.keys(floating))) {
+      toggles[id] = h(
+        'button',
+        {
+          class: 'btn small ghost',
+          'aria-pressed': 'true',
+          'aria-label': T.showPanel(T.panels[id]),
+          onClick: () => showPanel(id, Boolean(floating[id].hidden)),
+        },
+        T.panels[id],
+      );
+      panelBar.append(toggles[id]);
+    }
+    workspace.append(panelBar);
+    const fold = h(
+      'button',
+      {
+        class: 'btn small tools-fold',
+        'aria-label': T.foldTools,
+        onClick: () => {
+          const folded = toolbar.classList.toggle('folded');
+          fold.textContent = folded ? '+' : '–';
+          fold.setAttribute('aria-label', folded ? T.unfoldTools : T.foldTools);
+        },
+      },
+      '–',
+    );
+    toolbar.append(fold);
 
     // ---- sidebar -------------------------------------------------------------------------
     const tabsRoot = h('div', { class: 'rail', role: 'tablist', 'aria-orientation': 'vertical' });
@@ -574,6 +644,11 @@ export function startApp(root) {
               role: 'tab',
               'aria-selected': String(state.tab === id),
               onClick: () => {
+                // the open section's icon folds the panel; any other one opens it
+                workspace.classList.toggle(
+                  'side-folded',
+                  state.tab === id && !workspace.classList.contains('side-folded'),
+                );
                 state.tab = /** @type {typeof state.tab} */ (id);
                 renderTabs();
                 renderBody();
@@ -991,7 +1066,7 @@ export function startApp(root) {
         mount(selection);
         if (missing.length) showError(T.missingParts(missing.length));
       } catch (e) {
-        loading.hidden = true;
+        stopLoading();
         showError(e instanceof Error ? e.message : T.genericError);
       }
     }
@@ -1018,7 +1093,7 @@ export function startApp(root) {
         state.cabinId = fits.find((c) => c.id === config.defaultCabinId)?.id ?? fits[0]?.id ?? '';
         resetAccessories();
       } catch (e) {
-        loading.hidden = true;
+        stopLoading();
         showError(e instanceof Error ? e.message : T.genericError);
       }
     }
@@ -1205,7 +1280,7 @@ export function startApp(root) {
         if (id === state.buildId) showError(e instanceof Error ? e.message : T.genericError);
       } finally {
         if (id === state.buildId) {
-          loading.hidden = true;
+          stopLoading();
           state.building = false;
         }
       }

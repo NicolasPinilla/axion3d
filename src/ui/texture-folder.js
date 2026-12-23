@@ -167,7 +167,11 @@ export function textureFolder({ slots, load, onChange, onError, alive }) {
           h(
             'p',
             { class: 'hint' },
-            handle && granted ? T.folderWatching(handle.name) : T.folderHelp,
+            handle && granted
+              ? T.folderWatching(handle.name)
+              : slots()
+                  .map((s) => `${s.id}.png`)
+                  .join(' · '),
           ),
           h(
             'div',
