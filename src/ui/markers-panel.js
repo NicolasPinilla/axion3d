@@ -13,9 +13,9 @@ import { T } from './strings.js';
  */
 export function renderMarkers(root, markers, actions) {
   clear(root);
+  if (!markers.length) return;
   root.append(
     h('h3', {}, T.markers),
-    h('p', { class: 'hint' }, markers.length ? T.markersHint : T.noMarkers),
     ...markers.map((marker) =>
       h(
         'div',

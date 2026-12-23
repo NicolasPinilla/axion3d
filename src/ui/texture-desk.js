@@ -118,6 +118,9 @@ export function renderDesk(root, view, actions) {
   return places;
 }
 
+/** The panel is redrawn often: the templates stay as the user left them. */
+let templatesOpen = false;
+
 /** @param {HTMLElement} root @param {DeskView} view @param {DeskActions} actions */
 function build(root, view, actions) {
   clear(root);
@@ -207,7 +210,6 @@ function build(root, view, actions) {
       'p',
       { class: 'hint' },
       [slot.label, view.current?.name || `${slot.width}×${slot.height}`].join(' · '),
-      slot.parts && slot.parts.length > 1 ? ` · ${T.includes(slot.parts.map(slotLabel))}` : '',
     ),
     frame,
     h(
@@ -240,9 +242,14 @@ function build(root, view, actions) {
     ),
     places.folder,
     h(
-      'div',
-      { class: 'desk-templates' },
-      h('h3', {}, T.templates),
+      'details',
+      {
+        class: 'desk-templates',
+        open: templatesOpen,
+        onToggle: (/** @type {Event} */ e) =>
+          (templatesOpen = /** @type {HTMLDetailsElement} */ (e.target).open),
+      },
+      h('summary', {}, T.templates),
       h(
         'div',
         { class: 'desk-row' },
@@ -282,12 +289,6 @@ function build(root, view, actions) {
           { id: 'desk-zip', class: 'btn small', disabled: view.busy, onClick: actions.downloadAll },
           view.busy ? T.preparing : T.downloadAll,
         ),
-      ),
-      h(
-        'details',
-        { class: 'how' },
-        h('summary', {}, T.howItWorks),
-        h('p', { class: 'hint' }, `${T.slotsHelp} ${T.templatesHelp}`),
       ),
     ),
     places.markers,

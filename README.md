@@ -6,9 +6,7 @@
 
 Diseñas la pintura (la _skin_), y aparece puesta sobre tu camión, con sus accesorios y su remolque. Se usa en el navegador, es gratis, no pide cuenta y **tus archivos no salen de tu computador**.
 
-![En el editor se añaden franjas de color y el camión en 3D se va pintando igual](public/landing/live.webp)
-
-_Pintas a la izquierda y el camión cambia a la derecha, cada pocos segundos._
+![Camión pintado en 3D junto a su plantilla](public/landing/livery-1.webp)
 
 > Proyecto de la comunidad, no afiliado a SCS Software. Necesitas tu propia copia del juego: los modelos y texturas no se incluyen en este repositorio.
 

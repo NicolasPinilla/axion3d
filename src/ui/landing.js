@@ -8,12 +8,14 @@ import {
   saveHandle,
   supportsDirectoryPicker,
 } from '../gamefs/pick.js';
-import { landingView } from '../landing/view.js';
+import { enhance } from '../landing/view.js';
 import { clear, h } from './dom.js';
 import { T } from './strings.js';
 
 /** Stops the motion of the landing page that is on screen. */
 let stop = () => {};
+/** The page as index.html brought it, kept to put it back after the viewer. @type {Node | null} */
+let template = null;
 
 /**
  * First screen: the landing page, from which the game folder is chosen.
@@ -22,18 +24,27 @@ let stop = () => {};
  * @param {string} [error]
  */
 export async function showLanding(root, onFiles, error) {
+  template ??= root.querySelector('.lp')?.cloneNode(true) ?? null;
   const saved = supportsDirectoryPicker() ? await loadHandle().catch(() => undefined) : undefined;
   stop();
+  const page = /** @type {HTMLElement} */ (template?.cloneNode(true));
   clear(root);
-  const status = h('p', { class: 'error', role: 'alert' }, error ?? '');
+  const status = /** @type {HTMLElement} */ (page.querySelector('[data-status]'));
+  status.textContent = error ?? '';
   /** @param {() => Promise<void>} job */
   const guard = (job) => async () => {
     status.textContent = '';
     try {
       await job();
     } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return; // user closed the picker
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        // closed by the user, or the browser refused the folder: offer the other selector
+        for (const b of page.querySelectorAll('[data-fallback]'))
+          /** @type {HTMLElement} */ (b).hidden = false;
+        return;
+      }
       status.textContent = e instanceof Error ? e.message : T.genericError;
+      status.scrollIntoView({ block: 'center' });
     }
   };
   /** @param {import('../gamefs/pick.js').GameFiles} files */
@@ -65,35 +76,30 @@ export async function showLanding(root, onFiles, error) {
   );
   const openMain = openSaved ?? (supportsDirectoryPicker() ? pick : () => input.click());
 
-  const actions = () =>
-    h(
-      'div',
-      { class: 'lp-actions' },
-      h(
-        'button',
-        { class: 'lp-btn primary', onClick: openMain },
-        saved ? T.reuseButton(saved.name) : T.pickButton,
-      ),
-      saved ? h('button', { class: 'lp-btn', onClick: pick }, T.pickButton) : null,
-      saved
-        ? h(
-            'button',
-            {
-              class: 'lp-link',
-              onClick: guard(async () => {
-                await forgetHandle();
-                await showLanding(root, onFiles);
-              }),
-            },
-            T.forget,
-          )
-        : null,
-      supportsDirectoryPicker()
-        ? h('button', { class: 'lp-link', onClick: () => input.click() }, T.pickFallback)
-        : null,
-    );
+  /** @param {string} selector @param {() => unknown} run @param {boolean} [show] */
+  const wire = (selector, run, show = true) => {
+    for (const button of /** @type {NodeListOf<HTMLButtonElement>} */ (
+      page.querySelectorAll(selector)
+    )) {
+      button.hidden = !show;
+      button.onclick = () => void run();
+    }
+  };
+  wire('[data-open], [data-open-short]', openMain);
+  if (saved)
+    for (const button of page.querySelectorAll('[data-open]'))
+      button.textContent = T.reuseButton(saved.name);
+  wire('[data-pick]', pick, Boolean(saved));
+  wire(
+    '[data-forget]',
+    guard(async () => {
+      await forgetHandle();
+      await showLanding(root, onFiles);
+    }),
+    Boolean(saved),
+  );
+  wire('[data-fallback]', () => input.click(), false);
 
-  const view = landingView({ actions, status, onNavOpen: () => void openMain() });
-  root.append(view.element, input);
-  stop = view.mount();
+  root.append(page, input);
+  stop = enhance(page);
 }

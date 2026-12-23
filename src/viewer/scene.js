@@ -49,6 +49,8 @@ function facing(normal, ray) {
 }
 
 /** three.js view of a truck model. Owns the canvas, the camera and the per-slot textures. */
+const ROOM_TONE = 0.4;
+
 /** A wide, flat piece that lies at floor level: the workshop floor, which is polished. @param {{ positions: Float32Array, normals: Float32Array }} piece */
 function isFloor({ positions, normals }) {
   let up = 0;
@@ -229,10 +231,13 @@ export class Viewer {
     // the game's studio is a dark room lit by a few softboxes, so it needs more strength than the
     // brighter one made in code; inside the game's workshop it only fills in beside the sun
     const fill = this.gameStudio ? STUDIO_INTENSITY : 0.7;
-    this.scene.environmentIntensity = workshop && !game ? 1.2 : game ? fill * 0.6 : fill;
+    this.scene.environmentIntensity = workshop && !game ? 1.2 : game ? 1 : fill;
     this.scene.environmentRotation.set(0, this.gameStudio ? Math.PI / 2 : 0, 0);
-    this.sun.intensity = game ? 1.6 : this.gameStudio ? 1.2 : 1.1;
-    this.renderer.toneMappingExposure = game ? 0.95 : 1;
+    this.sun.intensity = game ? 2.8 : this.gameStudio ? 1.2 : 1.1;
+    // matched against the game's own workshop: its paint keeps the dark tones that the neutral
+    // curve crushes and reaches nearly the same whites
+    this.renderer.toneMapping = game ? THREE.LinearToneMapping : THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = game ? 1.5 : 1;
     this.scene.background =
       mode === 'image' && this.backdrop
         ? this.backdrop
@@ -257,8 +262,19 @@ export class Viewer {
       if (piece.map && piece.mapUv)
         geometry.setAttribute('uv', new THREE.BufferAttribute(piece.mapUv, 2));
       geometry.setIndex(new THREE.BufferAttribute(piece.indices, 1));
+      // the game paints its rooms through the vertices: the textures only carry shade and detail
+      if (piece.colors && !piece.glow)
+        geometry.setAttribute(
+          'color',
+          new THREE.BufferAttribute(
+            piece.colors.map((c) => c ** 2.2),
+            3,
+          ),
+        );
       const material = new THREE.MeshStandardMaterial({
-        color: piece.color,
+        vertexColors: geometry.hasAttribute('color'),
+        // the exposure is set for the paint of the truck: the room is dimmed to make up for it
+        color: new THREE.Color(piece.color).multiplyScalar(piece.glow ? 1 : ROOM_TONE),
         roughness: isFloor(piece) ? 0.4 : 0.8,
         metalness: 0,
         side: THREE.DoubleSide,
@@ -277,7 +293,7 @@ export class Viewer {
             material.emissiveMap = map;
             material.emissive.set('#ffffff');
           }
-          material.color.set('#ffffff');
+          material.color.setScalar(piece.glow ? 1 : ROOM_TONE);
           if (piece.cutout) material.alphaTest = 0.5;
           material.needsUpdate = true;
           this.requestRender();

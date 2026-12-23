@@ -2,27 +2,48 @@
    titles, Montserrat (the face of the byline) for reading. */
 .lp {
   --lp-display: 'Michroma', system-ui, sans-serif;
-  --lp-edge: clamp(16px, 3vw, 40px);
+  --lp-edge: clamp(16px, 4vw, 56px);
   --lp-rule: rgba(248, 250, 252, 0.12);
-  --lp-paint: #f25c05;
-  --lp-paint-2: #ffc21a;
+  --lp-gap: clamp(72px, 12vh, 144px);
+  --lp-ease: cubic-bezier(0.23, 1, 0.32, 1);
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
-  font-family: 'Montserrat Variable', system-ui, sans-serif;
+  scroll-padding-top: 64px;
   font-size: 16px;
   line-height: 1.6;
 }
 
-.lp h2 {
-  font-family: var(--lp-display);
-  font-weight: 400;
-  line-height: 1.35;
-  letter-spacing: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .lp {
+    scroll-behavior: smooth;
+  }
 }
 
-.lp p {
+.lp h1,
+.lp h2,
+.lp h3 {
   margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--lp-display);
+  font-weight: 400;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.lp h3 {
+  font-size: 1.1rem;
+}
+
+.lp p,
+.lp figure {
+  margin: 0;
+}
+
+.lp a {
+  color: var(--accent);
+  text-underline-offset: 4px;
 }
 
 /* ---- top bar ---- */
@@ -30,26 +51,23 @@
   position: sticky;
   top: 0;
   z-index: 5;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
+  justify-content: space-between;
   align-items: center;
+  gap: 16px;
   height: 64px;
   padding: 0 var(--lp-edge);
-  border-bottom: 1px solid var(--lp-rule);
-  background: rgba(13, 17, 23, 0.82);
-  backdrop-filter: blur(16px);
+  background: rgba(13, 17, 23, 0.94);
 }
 
-.lp-brand {
+.lp .lp-brand {
   display: flex;
   align-items: center;
   gap: 10px;
   font-family: var(--lp-display);
   font-size: 13px;
-}
-
-.lp-brand img {
-  width: 30px;
+  color: var(--text);
+  text-decoration: none;
 }
 
 .lp-links {
@@ -57,21 +75,18 @@
   gap: 28px;
 }
 
-.lp-nav .lp-btn {
-  justify-self: end;
-}
-
-.lp-link {
+.lp .lp-link {
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   background: none;
   border: 0;
   padding: 6px 0;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.lp-link:hover {
+.lp .lp-link:hover {
   color: var(--text);
 }
 
@@ -90,7 +105,14 @@
   border-radius: 2px;
   padding: 16px 22px;
   cursor: pointer;
-  transition: color 0.15s cubic-bezier(0.785, 0.135, 0.15, 0.86);
+  transition:
+    color 0.15s var(--ease),
+    transform 0.16s var(--lp-ease);
+}
+
+.lp-btn[hidden],
+.lp-link[hidden] {
+  display: none;
 }
 
 .lp-btn::before {
@@ -100,7 +122,7 @@
   z-index: -1;
   background: var(--text);
   clip-path: inset(0 100% 0 0);
-  transition: clip-path 0.25s cubic-bezier(0.785, 0.135, 0.15, 0.86);
+  transition: clip-path 0.25s var(--ease);
 }
 
 .lp-btn:hover {
@@ -109,6 +131,10 @@
 
 .lp-btn:hover::before {
   clip-path: inset(0);
+}
+
+.lp-btn:active {
+  transform: scale(0.97);
 }
 
 .lp-btn.primary {
@@ -122,8 +148,7 @@
   font-size: 12px;
 }
 
-.lp-btn:focus-visible,
-.lp-link:focus-visible {
+.lp :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
@@ -135,330 +160,253 @@
   gap: 10px 18px;
 }
 
-/* ---- the truck section ---- */
-.lp-stage {
-  position: relative;
-}
-
-.lp-sticky {
-  position: sticky;
-  top: 64px;
-  height: calc(100dvh - 64px);
-  margin-bottom: calc(64px - 100dvh);
-}
-
-.lp-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* the turntable films over the story pictures; positioned from script to match them */
-.lp-turntable {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.lp-film {
-  position: absolute;
-  object-fit: fill;
-  transition: opacity 1.1s cubic-bezier(0.65, 0, 0.35, 1);
-  mask-image: radial-gradient(closest-side, #000 72%, transparent);
-}
-
-.lp-caption {
-  position: absolute;
-  margin: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
-
+/* ---- first screen: the promise, the button and a truck to play with ---- */
 .lp-hero {
-  position: relative;
-  height: calc(100dvh - 64px);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--lp-edge);
-  pointer-events: none;
+  display: grid;
+  grid-template-columns: 4fr 8fr;
+  align-content: center;
+  align-items: center;
+  gap: clamp(16px, 4vh, 40px) clamp(24px, 3vw, 48px);
+  min-height: calc(100dvh - 64px);
+  padding: 24px var(--lp-edge) 40px;
 }
 
-.lp-hero-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 24px;
+.lp-hero h1 {
+  grid-column: 1 / -1;
+  font-size: clamp(1.45rem, 4vw, 3.6rem);
 }
 
 .lp-pitch {
   display: grid;
-  gap: 12px;
-  max-width: 30rem;
-  pointer-events: auto;
-}
-
-.lp-headline {
-  font-family: var(--lp-display);
-  font-size: clamp(1.1rem, 1.9vw, 1.7rem);
-  line-height: 1.4;
+  gap: 16px;
 }
 
 .lp-lead {
+  font-size: 1.15rem;
+}
+
+.lp-note {
+  font-size: 13px;
   color: var(--muted);
 }
 
-.lp-mark {
-  display: block;
-  width: 100%;
-  height: auto;
-  flex: none;
-  fill: var(--text);
-  font-family: var(--lp-display);
-  font-size: 140px;
+.lp .lp-phone {
+  display: none;
+  color: var(--muted);
 }
 
-.lp-scroll {
-  font-size: 12px;
-  color: var(--muted);
-  padding-bottom: 30px;
+.lp-stage {
   position: relative;
+  aspect-ratio: 12 / 7;
+  max-height: 60vh;
+  margin: 0 auto;
+  overflow: hidden;
+  mask-image: radial-gradient(closest-side, #000 75%, transparent);
 }
 
-.lp-scroll::after {
-  content: '';
+/* the films are shot with room around the truck: show the middle of them */
+.lp-stage video {
   position: absolute;
-  left: 50%;
-  bottom: 0;
-  width: 1px;
-  height: 22px;
-  background: var(--accent);
-  animation: lp-drop 2s cubic-bezier(0.785, 0.135, 0.15, 0.86) infinite;
+  width: 160%;
+  left: -30%;
+  top: -31.4%;
+  transition: opacity 0.22s var(--lp-ease);
 }
 
-@keyframes lp-drop {
-  0% {
-    transform: scaleY(0);
-    transform-origin: top;
-  }
-  45% {
-    transform: scaleY(1);
-    transform-origin: top;
-  }
-  55% {
-    transform: scaleY(1);
-    transform-origin: bottom;
-  }
-  100% {
-    transform: scaleY(0);
-    transform-origin: bottom;
-  }
+.lp-stage video.is-changing {
+  opacity: 0;
 }
 
-.lp-steps {
-  position: relative;
-  list-style: none;
-  margin: 0;
-  padding: 0 var(--lp-edge);
-  pointer-events: none;
-}
-
-.lp-step {
-  min-height: 100dvh;
+.lp figcaption {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-}
-
-.lp-panel {
-  position: relative;
-  width: min(27rem, 100%);
-  display: grid;
-  gap: 12px;
-  padding: 28px;
-  background: rgba(13, 17, 23, 0.86);
-  border: 1px solid var(--lp-rule);
-  pointer-events: auto;
-}
-
-/* corner crosses, like the registration marks of a print sheet */
-.lp-panel::before,
-.lp-panel::after {
-  content: '+';
-  position: absolute;
-  font: 16px/1 var(--lp-display);
-  color: var(--accent);
-}
-
-.lp-panel::before {
-  top: 6px;
-  right: 8px;
-}
-
-.lp-panel::after {
-  bottom: 6px;
-  right: 8px;
-}
-
-.lp-step-n {
-  font-family: var(--lp-display);
-  font-size: 3.2rem;
-  line-height: 1;
-  color: var(--accent);
-}
-
-.lp-panel h2 {
-  font-size: 1.35rem;
-}
-
-.lp-panel p {
+  gap: 8px;
+  font-size: 13px;
   color: var(--muted);
 }
 
-/* ---- sections below ---- */
+.lp figcaption button {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 0;
+  border-radius: 2px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: transform 0.16s var(--lp-ease);
+}
+
+.lp figcaption button:active {
+  transform: scale(0.97);
+}
+
+.lp figcaption button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ---- the paint band: the one loud note of the page, the colours of the skin in the film ---- */
+/* ---- sections ---- */
 .lp-section {
-  position: relative;
-  background: var(--bg);
-  border-top: 1px solid var(--lp-rule);
-  padding: clamp(64px, 11vh, 128px) var(--lp-edge);
+  max-width: calc(1280px + 2 * var(--lp-edge));
+  margin: 0 auto;
+  padding: var(--lp-gap) var(--lp-edge) 0;
+}
+
+.lp-big {
+  font-size: clamp(1.7rem, 4.4vw, 3.6rem);
+  max-width: 22ch;
 }
 
 .lp-title {
   font-size: clamp(1.4rem, 3vw, 2.4rem);
-  max-width: 24ch;
 }
 
-/* ---- the paint band: the one loud note of the page, the colours of the skin in the film ---- */
-/* positioned, so it passes over the truck that stays behind the story */
-.lp-livery {
-  position: relative;
-  height: clamp(44px, 7vw, 96px);
-  background: linear-gradient(
-    176deg,
-    var(--bg) 24%,
-    var(--lp-paint) 24.5% 56%,
-    var(--lp-paint-2) 56.5% 70%,
-    #f4f6f8 70.5% 74%,
-    var(--bg) 74.5%
-  );
+.lp .lp-intro {
+  max-width: 40rem;
+  margin-top: 16px;
+  font-size: 1.1rem;
 }
 
-.lp-intro {
-  max-width: 38rem;
-  margin-top: 16px !important;
+/* ---- before and after: the long chain against the short one ---- */
+.lp-versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 40px;
+}
+
+.lp-versus > div {
+  padding: clamp(24px, 4vw, 56px);
+}
+
+.lp-versus ol {
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  font: 400 clamp(1rem, 2vw, 1.6rem) / 2 var(--lp-display);
+}
+
+.lp-before {
   color: var(--muted);
-  font-size: 1.05rem;
 }
 
+.lp-after {
+  background: var(--panel);
+  border-left: 4px solid var(--accent);
+}
+
+.lp .lp-after h3 {
+  color: var(--accent);
+}
+
+.lp-after ol {
+  font-size: clamp(1.4rem, 3.4vw, 2.8rem);
+}
+
+.lp .lp-after p {
+  margin-top: 24px;
+  font-weight: 600;
+}
+
+/* ---- pictures and rows ---- */
 .lp-shot {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--lp-rule);
   border-radius: 4px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
 
-.lp-film-frame {
-  position: relative;
-  max-width: 1280px;
-  margin: 40px auto 0;
+.lp .lp-liveries {
+  margin-top: 40px;
 }
 
-.lp-pause {
-  margin-top: 12px;
+.lp-liveries .lp-shot {
+  margin-bottom: 12px;
 }
 
-.lp-ways {
+.lp-rows {
+  margin: 48px 0 0;
+}
+
+.lp-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
-  max-width: 1280px;
-  margin: 32px auto 0;
+  grid-template-columns: 5fr 7fr;
+  gap: 6px 24px;
+  align-items: baseline;
+  padding: 20px 0;
+  border-top: 1px solid var(--lp-rule);
+}
+
+.lp-row dt {
+  font-family: var(--lp-display);
+}
+
+.lp-row dd {
+  margin: 0;
+}
+
+.lp-area {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px clamp(32px, 6vw, 96px);
+  align-items: center;
+  margin-top: clamp(56px, 9vh, 104px);
+}
+
+.lp-area:nth-of-type(even) > .lp-crop {
+  order: -1;
+}
+
+.lp-area ul {
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.lp-ways h3 {
-  margin: 0 0 8px;
-  font: 400 0.95rem/1.4 var(--lp-display);
-  color: var(--lp-paint-2);
-}
-
-.lp-ways p {
-  color: var(--muted);
-}
-
-/* ---- tutorial: the steps on the left, what you see on the right ---- */
-.lp-guide {
-  display: grid;
-  grid-template-columns: minmax(240px, 1fr) 3fr;
-  gap: 32px;
-  align-items: start;
-  margin-top: 40px;
-}
-
-.lp-picks {
-  display: grid;
-  border-bottom: 1px solid var(--lp-rule);
-}
-
-.lp-pick {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font: inherit;
-  text-align: left;
-  color: var(--muted);
-  background: none;
-  border: 0;
+.lp-area li {
+  padding: 12px 0;
   border-top: 1px solid var(--lp-rule);
-  padding: 18px 8px;
-  cursor: pointer;
 }
 
-.lp-pick span {
-  flex: none;
+.lp-crop {
+  justify-self: center;
+  width: 100%;
+  border-radius: 4px;
+  background-repeat: no-repeat;
+}
+
+.lp-privacy > p {
+  max-width: 40rem;
+  margin-top: 24px;
+}
+
+.lp-start {
   display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  font: 13px/1 var(--lp-display);
-  border: 1px solid var(--lp-rule);
-  border-radius: 50%;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.lp-pick:hover,
-.lp-pick[aria-pressed='true'] {
-  color: var(--text);
-}
-
-.lp-pick[aria-pressed='true'] {
+.lp-start li {
   background: var(--panel);
+  padding: 32px 24px;
 }
 
-.lp-pick[aria-pressed='true'] span {
-  background: var(--lp-paint);
-  border-color: var(--lp-paint);
-  color: #140a02;
-}
-
-.lp-pick:focus-visible,
-.lp-faq summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+.lp .lp-start p {
+  margin-top: 12px;
 }
 
 /* ---- questions ---- */
-.lp-faq h2 {
+.lp .lp-faq h2 {
   margin-bottom: 24px;
 }
 
 .lp-faq details {
-  max-width: 52rem;
   border-bottom: 1px solid var(--lp-rule);
 }
 
@@ -469,134 +417,15 @@
   cursor: pointer;
 }
 
-.lp-faq details p {
-  max-width: 40rem;
+.lp .lp-faq details p {
+  max-width: 44rem;
   padding-bottom: 20px;
-  color: var(--muted);
-}
-
-.lp-perks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 18px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.lp-perks li::before {
-  content: '';
-  display: inline-block;
-  width: 14px;
-  height: 4px;
-  margin-right: 8px;
-  vertical-align: middle;
-  background: var(--lp-paint);
-  transform: skewX(-30deg);
-}
-
-.lp-pitch > .lp-link {
-  justify-self: start;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.lp-features dl {
-  margin: 48px 0 0;
-  border-bottom: 1px solid var(--lp-rule);
-}
-
-.lp-row {
-  display: grid;
-  grid-template-columns: 5fr 7fr;
-  gap: 16px;
-  align-items: baseline;
-  padding: 24px 0;
-  border-top: 1px solid var(--lp-rule);
-  transition: background-color 0.08s cubic-bezier(0.785, 0.135, 0.15, 0.86);
-}
-
-.lp-row:hover {
-  background: var(--panel);
-}
-
-.lp-row dt {
-  font-family: var(--lp-display);
-  font-size: clamp(0.95rem, 1.6vw, 1.3rem);
-  transition: transform 0.25s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.lp-row:hover dt {
-  transform: translateX(14px);
-  color: var(--accent);
-}
-
-.lp-row dd {
-  margin: 0;
-  color: var(--muted);
-}
-
-.lp-privacy {
-  display: grid;
-  gap: 24px;
-}
-
-.lp-big {
-  font-size: clamp(1.8rem, 5vw, 4.2rem);
-  max-width: 17ch;
-}
-
-.lp-privacy > p {
-  max-width: 34rem;
-  color: var(--muted);
-}
-
-.lp-facts {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  margin-top: 40px;
-  border-block: 1px solid var(--lp-rule);
-}
-
-.lp-fact {
-  display: grid;
-  gap: 4px;
-  padding: 32px 0;
-}
-
-.lp-fact + .lp-fact {
-  border-left: 1px solid var(--lp-rule);
-  padding-left: var(--lp-edge);
-}
-
-.lp-fact strong {
-  font-family: var(--lp-display);
-  font-weight: 400;
-  font-size: clamp(2.6rem, 8vw, 6.5rem);
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.lp-fact span {
-  color: var(--muted);
 }
 
 .lp-footer {
   display: grid;
   gap: 24px;
-  padding-bottom: var(--lp-edge);
-}
-
-.lp-note {
-  max-width: 40rem;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.lp-footer .lp-mark {
-  margin-top: 56px;
+  padding-bottom: 24px;
 }
 
 .lp-legal {
@@ -605,6 +434,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+  margin-top: 48px;
   padding-top: 16px;
   border-top: 1px solid var(--lp-rule);
   font-size: 12px;
@@ -613,60 +443,165 @@
 
 .lp-legal img {
   height: 14px;
+  width: auto;
 }
 
 .lp .error:empty {
   display: none;
 }
 
-@media (max-width: 720px) {
-  .lp-nav {
-    grid-template-columns: 1fr auto;
-  }
+/* ---- reveal ---- */
+.lp-section > *,
+.lp-area > * {
+  transition:
+    opacity 0.5s var(--lp-ease),
+    transform 0.5s var(--lp-ease);
+}
 
-  .lp-links,
-  .lp-scroll {
+.lp .is-below {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+@media (max-width: 900px) {
+  .lp-links {
     display: none;
   }
 
-  .lp-step {
-    align-items: flex-end;
-    padding-bottom: 24px;
-  }
-
-  .lp-row {
-    grid-template-columns: 1fr;
-    gap: 6px;
-  }
-
-  .lp-ways,
-  .lp-guide {
+  .lp-hero,
+  .lp-area,
+  .lp-versus,
+  .lp-row,
+  .lp-start {
     grid-template-columns: 1fr;
   }
-}
 
-@media (min-width: 721px) and (max-width: 1100px) {
-  .lp-ways {
-    grid-template-columns: repeat(2, 1fr);
+  .lp-hero {
+    align-content: start;
+  }
+
+  .lp-show {
+    order: 1;
+  }
+
+  .lp-area:nth-of-type(even) > .lp-crop {
+    order: 0;
+  }
+
+  .lp .lp-phone {
+    display: block;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-scroll::after {
-    animation: none;
-  }
-
   .lp-btn,
   .lp-btn::before,
-  .lp-row dt {
+  .lp-stage video,
+  .lp figcaption button {
     transition: none;
   }
 }
 
-/* a short phone: the truck needs the room more than the second paragraph does */
-@media (max-width: 720px) and (max-height: 750px) {
-  .lp-lead,
-  .lp-perks {
-    display: none;
+/* the whole picture and its buttons fit on the screen */
+.lp .lp-liveries {
+  width: min(100%, calc((100dvh - 190px) * 1104 / 754));
+  min-width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+/* second line of the headline drawn in outline */
+.lp-hero h1 span {
+  display: block;
+  color: transparent;
+  -webkit-text-stroke: 1px var(--text);
+}
+
+/* the brand's three slanted bars over every section title */
+.lp-section > h2::before {
+  content: '';
+  display: block;
+  width: 46px;
+  height: 10px;
+  margin-bottom: 14px;
+  background: linear-gradient(
+    115deg,
+    var(--accent) 0 38%,
+    transparent 38% 46%,
+    var(--accent-2) 46% 68%,
+    transparent 68% 76%,
+    var(--text) 76% 88%,
+    transparent 88%
+  );
+}
+
+.lp-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px 0;
+  margin: 40px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-facts li {
+  padding: 4px 20px;
+  border-left: 2px solid var(--accent);
+}
+
+.lp-facts b {
+  display: block;
+  font: 400 1.1rem/1.4 var(--lp-display);
+}
+
+.lp-facts span {
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .lp-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.lp-desktop-only {
+  display: none;
+}
+
+@media (pointer: coarse) and (max-width: 1024px) {
+  .lp-desktop-only {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 16px;
+    padding: 32px;
+    text-align: center;
+    background: var(--bg);
+  }
+
+  .lp-desktop-only h2 {
+    margin: 0;
+    font:
+      400 1.4rem/1.4 'Michroma',
+      system-ui,
+      sans-serif;
+  }
+
+  .lp-desktop-only p {
+    max-width: 30ch;
+    margin: 0;
+    color: var(--muted);
+  }
+
+  .lp-desktop-only button {
+    font: inherit;
+    font-weight: 600;
+    color: var(--accent-ink);
+    background: var(--accent);
+    border: 0;
+    padding: 14px 24px;
+    clip-path: var(--slant);
   }
 }

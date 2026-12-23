@@ -1,6 +1,9 @@
-/* The viewer. It shares the landing's line: Michroma for names and titles, Montserrat for reading,
-   square edges, hairline rules instead of grey boxes, cyan only where something is chosen or can be
-   done next, and the registration crosses of a print sheet on floating panels. */
+/* the brand's two faces, shared by the landing and the viewer */
+@import '@fontsource/michroma/400.css';
+@import '@fontsource-variable/montserrat/index.css';
+
+/* One identity for the landing and the viewer: a truck livery. The brand cyan marks what is chosen or
+   comes next, the silver of the emblem sits beside it, slanted cuts and stripes; Michroma for names, Montserrat to read. */
 :root {
   color-scheme: dark;
   --bg: #0d1117;
@@ -13,6 +16,9 @@
   --text: #f8fafc;
   --muted: #8a99ad;
   --accent: #5cc8d8;
+  --accent-2: #a9b6c6;
+  --cut: 9px;
+  --slant: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
   --accent-ink: #04141a;
   --danger: #ff7a7a;
   --display: 'Michroma', system-ui, sans-serif;
@@ -193,44 +199,6 @@ select:hover {
 
 .check input {
   accent-color: var(--accent);
-}
-
-/* ---- old landing card (still used by the folder screen fallbacks) ---- */
-.landing {
-  max-width: 52rem;
-  margin: 0 auto;
-  padding: 7vh 1.5rem 3rem;
-  display: grid;
-  gap: 16px;
-}
-
-.landing h1 {
-  font-family: var(--display);
-  font-size: clamp(2.4rem, 6vw, 3.6rem);
-}
-
-.tagline {
-  margin: 0;
-  font-size: 1.15rem;
-  color: var(--muted);
-}
-
-.card {
-  border: 1px solid var(--rule);
-  padding: 24px;
-  display: grid;
-  gap: 10px;
-}
-
-.card p {
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 6px;
 }
 
 /* ---- workspace ---- */
@@ -762,39 +730,6 @@ select:hover {
 .brand-name {
   font-family: var(--display);
   font-size: 13px;
-}
-
-.hero {
-  display: grid;
-  gap: 14px;
-  justify-items: start;
-}
-
-.hero .emblem {
-  height: 84px;
-  width: auto;
-}
-
-.hero .wordmark {
-  height: clamp(30px, 6vw, 46px);
-  width: auto;
-}
-
-.hero .byline {
-  height: 15px;
-  width: auto;
-  opacity: 0.9;
-}
-
-.hero-row {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-}
-
-.hero-text {
-  display: grid;
-  gap: 10px;
 }
 
 .sr-only {
@@ -1333,4 +1268,401 @@ input.text {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 12px;
+}
+
+/* ---- the livery ---- */
+.btn.primary,
+.rail-tab.on,
+.chip.on,
+.lp-btn.primary,
+.lp figcaption button {
+  border-color: transparent;
+  clip-path: var(--slant);
+}
+
+.btn.primary,
+.chip {
+  padding-inline: 16px;
+}
+
+/* a clipped button would lose its outline: draw it inside */
+.btn.primary:focus-visible,
+.chip.on:focus-visible,
+.lp .lp-btn.primary:focus-visible,
+.lp .lp figcaption button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -4px;
+}
+
+.chip.on {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+/* three slanted bars, the signature beside the name */
+.brand::after,
+.lp-brand::after {
+  content: '';
+  width: 34px;
+  height: 12px;
+  transform: skewX(-24deg);
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0 14px,
+    transparent 14px 18px,
+    var(--accent-2) 18px 26px,
+    transparent 26px 30px,
+    var(--text) 30px
+  );
+}
+
+.topbar,
+.lp-nav {
+  border-bottom: 3px solid;
+  border-image: linear-gradient(
+      90deg,
+      var(--accent) 0 22%,
+      var(--accent-2) 22% 29%,
+      var(--line) 29%
+    )
+    1;
+}
+
+.desk h2,
+.editor h2,
+.side-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.desk h2::before,
+.editor h2::before,
+.side-body h3::before {
+  content: '';
+  width: 6px;
+  height: 14px;
+  background: var(--accent);
+  transform: skewX(-24deg);
+}
+
+.rail-tab.on {
+  --cut: 6px;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.toolbar {
+  background: var(--panel);
+}
+
+.tool-group {
+  border-color: transparent;
+  background: var(--panel-2);
+}
+
+.pick-info,
+.stage-loading {
+  border: 0;
+  border-left: 4px solid var(--accent);
+}
+
+.pick-info {
+  top: 12px;
+  bottom: auto;
+}
+
+.stage-loading {
+  top: auto;
+  bottom: 12px;
+}
+
+.setup .field > span {
+  text-transform: none;
+  font-weight: 600;
+}
+
+.setup select {
+  border-color: transparent;
+  background-color: var(--panel-2);
+  font-weight: 600;
+}
+
+details.desk-templates summary {
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  font-family: var(--display);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.desk-templates[open] summary {
+  margin-bottom: 10px;
+}
+
+.busy-mark {
+  width: 72px;
+}
+
+.busy-stripe {
+  width: 160px;
+  height: 8px;
+  transform: skewX(-24deg);
+  background: repeating-linear-gradient(
+    90deg,
+    var(--accent) 0 18px,
+    var(--accent-2) 18px 26px,
+    var(--panel-2) 26px 40px
+  );
+  animation: drive 0.8s linear infinite;
+}
+
+@keyframes drive {
+  to {
+    background-position-x: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-stripe {
+    animation: none;
+  }
+}
+
+.brand-name,
+.lp-brand span {
+  white-space: nowrap;
+}
+
+.rail-tab.on {
+  --cut: 4px;
+}
+
+.rail-tab {
+  font-size: 10px;
+}
+
+@media (max-width: 420px) {
+  .topbar .brand::after {
+    display: none;
+  }
+}
+
+/* messages, good or bad, in the product's own colours */
+.toast {
+  background: var(--panel-2);
+  border: 0;
+  border-left: 4px solid var(--accent);
+  color: var(--text);
+}
+
+/* ---- loading steps ---- */
+.busy-steps {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.busy-steps li {
+  padding-left: 14px;
+  border-left: 2px solid var(--line);
+}
+
+.busy-steps li.done,
+.busy-steps li.now {
+  border-color: var(--accent);
+}
+
+.busy-steps li.now {
+  color: var(--text);
+}
+
+/* ---- cockpit: the truck takes the whole screen and the panels float over it ---- */
+.panel-toggles {
+  display: none;
+}
+
+.tools-fold {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .panel-toggles {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    gap: 6px;
+    transform: translateX(-50%);
+  }
+
+  .panel-toggles .btn {
+    background: var(--glass);
+    backdrop-filter: blur(12px);
+  }
+
+  .panel-toggles .btn[aria-pressed='true'] {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  .workspace:not(.editing) {
+    --side-w: 336px;
+    --desk-w: clamp(320px, 24vw, 400px);
+    position: relative;
+    display: block;
+  }
+
+  .workspace.side-folded {
+    --side-w: 76px;
+  }
+
+  .workspace.desk-closed {
+    --desk-w: 48px;
+  }
+
+  .workspace.side-off {
+    --side-w: 0px;
+  }
+
+  .workspace.desk-off {
+    --desk-w: 0px;
+  }
+
+  .workspace:not(.editing) > .stage {
+    position: absolute;
+    inset: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .workspace:not(.editing) > .sidebar,
+  .workspace:not(.editing) > .desk {
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    z-index: 2;
+    width: var(--side-w);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+  }
+
+  .workspace:not(.editing) > .sidebar {
+    left: 12px;
+  }
+
+  .workspace:not(.editing) > .desk {
+    right: 12px;
+    width: var(--desk-w);
+  }
+
+  .workspace.side-folded:not(.editing) > .sidebar {
+    bottom: auto;
+    grid-template-columns: 76px;
+  }
+
+  .workspace.side-folded .side-body {
+    display: none;
+  }
+
+  .workspace.desk-closed:not(.editing) > .desk {
+    bottom: auto;
+  }
+
+  .workspace:not(.editing) .toolbar {
+    position: absolute;
+    bottom: 12px;
+    left: calc(var(--side-w) + 24px);
+    right: calc(var(--desk-w) + 24px);
+    z-index: 1;
+    border: 0;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .workspace:not(.editing) .toolbar > * {
+    pointer-events: auto;
+  }
+
+  .toolbar .tools-fold {
+    display: block;
+    background: var(--glass);
+  }
+
+  .toolbar.folded > .tool-group {
+    display: none;
+  }
+
+  .workspace:not(.editing) .pick-info {
+    top: 56px;
+    bottom: auto;
+    left: calc(var(--side-w) + 24px);
+  }
+
+  .workspace:not(.editing) .toast {
+    top: 56px;
+    bottom: auto;
+    right: calc(var(--desk-w) + 24px);
+  }
+
+  .workspace:not(.editing) .picker {
+    top: 56px;
+    right: calc(var(--desk-w) + 24px);
+    bottom: 96px;
+    width: min(440px, 40%);
+    z-index: 3;
+  }
+
+  .workspace:not(.editing) .stage-loading {
+    top: 56px;
+  }
+}
+
+/* ---- loading a truck ---- */
+.stage-loading {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 240px;
+  padding: 20px 28px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.workspace:not(.editing) .stage-loading {
+  top: 50%;
+}
+
+.stage-loading.cover,
+.workspace:not(.editing) .stage-loading.cover {
+  inset: 0;
+  justify-content: center;
+  align-items: center;
+  transform: none;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+/* nothing half built shows behind the first load */
+.workspace:has(.stage-loading.cover:not([hidden]))
+  :is(.sidebar, .desk, .toolbar, .pick-info, .panel-toggles) {
+  visibility: hidden;
+}
+
+/* the editor takes the place of the floating panels, and its way out has to be seen */
+.workspace.editing > .panel-toggles {
+  display: none;
+}
+
+.editor-bar .btn.ghost {
+  border: 1px solid var(--accent);
+  color: var(--accent);
 }

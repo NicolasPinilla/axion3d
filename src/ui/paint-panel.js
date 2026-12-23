@@ -85,7 +85,7 @@ export function renderPaint(root, view) {
   );
   search.addEventListener('input', () => view.onQuery(search.value));
 
-  root.append(h('p', { class: 'hint' }, view.trailer ? T.paintHintTrailer : T.paintHint), search);
+  root.append(search);
 
   const chosen = view.chosen;
   if (chosen) {

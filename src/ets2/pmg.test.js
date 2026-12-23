@@ -8,6 +8,7 @@ import {
   visibleParts,
   visiblePieces,
   locatorsFor,
+  wheelSide,
 } from './pmg.js';
 
 describe('tokens', () => {
@@ -115,5 +116,16 @@ describe('locatorsFor', () => {
 
   it('does not take another mount point that starts the same', () => {
     expect(found('mirror', 'mirror_guard')).toEqual([]);
+  });
+});
+
+describe('wheelSide', () => {
+  const model = /** @type {any} */ ({ pmg: { parts: ['l', 'lr', 'r'].map((name) => ({ name })) } });
+  const names = (/** @type {number} */ x) =>
+    wheelSide(model, x).pmg.parts.map((/** @type {{ name: string }} */ p) => p.name);
+
+  it('keeps the side that faces out and what both sides share', () => {
+    expect(names(1)).toEqual(['lr', 'r']);
+    expect(names(-1)).toEqual(['l', 'lr']);
   });
 });
