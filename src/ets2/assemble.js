@@ -5,6 +5,7 @@ import {
   locatorsFor,
   parsePmg,
   pieceGeometry,
+  shiftTyre,
   visibleLocators,
   visiblePieces,
   wheelSide,
@@ -216,19 +217,24 @@ export async function assembleTruck(
 
   // wheels: tire, rim parts and nuts of the setup the truck is sold with, on every wheel locator
   if (!only || only === 'wheels') {
-    /** @type {Map<string, Awaited<ReturnType<typeof loadModel>>[]>} */
+    /** @type {Map<string, { part: string, model: Awaited<ReturnType<typeof loadModel>> }[]>} */
     const wheelParts = new Map([
       ['f', []],
       ['r', []],
     ]);
+    /** How far each axle's rim moves the tyre. @type {Map<string, number>} */
+    const tyreShift = new Map();
     for (const [kind, file] of Object.entries(config.fallback)) {
-      const side = /^([fr])_(tire|wheel|rim|disc|hub|nuts|cover)$/.exec(kind)?.[1];
+      const [, side, part] = /^([fr])_(tire|wheel|rim|disc|hub|nuts|cover)$/.exec(kind) ?? [];
       if (!side) continue;
       const path = `def/vehicle/${kind}/${file}`;
       try {
         const unit = (await loadSii((p) => vfs.readText(p), path))[0];
         const model = typeof unit?.props.model === 'string' ? unit.props.model : '';
-        if (model) wheelParts.get(side)?.push(await loadModel(model.replace(/^\//, '')));
+        const shift = Number(unit?.props.tire_shift ?? 0);
+        if (shift) tyreShift.set(side, shift);
+        if (model)
+          wheelParts.get(side)?.push({ part, model: await loadModel(model.replace(/^\//, '')) });
       } catch {
         // a wheel part the game lacks is left out
       }
@@ -236,15 +242,13 @@ export async function assembleTruck(
     for (const locator of locators) {
       const side = /^wheel_([fr])_/.exec(locator.name)?.[1];
       if (!side) continue;
-      const host = hostOf(locator);
-      for (const model of wheelParts.get(side) ?? [])
-        await addModel(
-          wheelSide(model, locator.position[0] * host[0]),
-          'wheels',
-          'Ruedas',
-          host,
-          true,
-        );
+      const x = locator.position[0];
+      for (const { part, model } of wheelParts.get(side) ?? []) {
+        const hung = hostOf(locator);
+        const shift = tyreShift.get(side) ?? 0;
+        const host = part === 'tire' ? shiftTyre(hung, x, shift) : hung;
+        await addModel(wheelSide(model, x * host[0]), 'wheels', 'Ruedas', host, true);
+      }
     }
   }
   // right-hand drive interiors are mirrored: take them only for a cabin built that way
@@ -307,8 +311,13 @@ export async function assembleTruck(
       kept,
       slots.filter((s) => !towed.includes(s)),
     ),
-    ...mergeGeneral(kept, towed, `${TRAILER}body`, `${TRAILER}general`),
   ];
+  // and so is each trailer of a train: "trailer_", "trailer_2_", ...
+  const prefixOf = (/** @type {string} */ id) => /^trailer_(\d+_)?/.exec(id)?.[0] ?? TRAILER;
+  for (const prefix of new Set(towed.map((s) => prefixOf(s.id)))) {
+    const own = towed.filter((s) => prefixOf(s.id) === prefix);
+    textures.push(...mergeGeneral(kept, own, `${prefix}body`, `${prefix}general`));
+  }
   return { pieces: kept, slots: textures, groups, missing };
 }
 

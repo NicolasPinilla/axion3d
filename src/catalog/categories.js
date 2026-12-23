@@ -144,7 +144,11 @@ export function categoryOf(slot) {
 
 /** @param {string} slot @returns {string} */
 export function slotLabel(slot) {
-  if (slot.startsWith('trailer_')) return `Remolque · ${slotLabel(slot.slice(8))}`;
+  const towed = /^trailer_(?:(\d+)_)?/.exec(slot);
+  if (towed) {
+    const which = towed[1] ? `Remolque ${towed[1]}` : 'Remolque';
+    return `${which} · ${slotLabel(slot.slice(towed[0].length))}`;
+  }
   return LABELS.get(slot) ?? slot.replace(/_/g, ' ');
 }
 

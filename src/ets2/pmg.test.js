@@ -8,6 +8,7 @@ import {
   visibleParts,
   visiblePieces,
   locatorsFor,
+  shiftTyre,
   wheelSide,
 } from './pmg.js';
 
@@ -127,5 +128,14 @@ describe('wheelSide', () => {
   it('keeps the side that faces out and what both sides share', () => {
     expect(names(1)).toEqual(['lr', 'r']);
     expect(names(-1)).toEqual(['l', 'lr']);
+  });
+});
+
+describe('shiftTyre', () => {
+  const host = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0.5, 3];
+
+  it('moves a tyre outwards on either side when the shift is negative', () => {
+    expect(shiftTyre(host, 0.8, -0.2)[9]).toBeCloseTo(1);
+    expect(shiftTyre(host, -0.8, -0.2)[9]).toBeCloseTo(0.6);
   });
 });

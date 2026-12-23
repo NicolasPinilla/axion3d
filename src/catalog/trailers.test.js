@@ -42,12 +42,54 @@ const game = () =>
         name: '@@Curtain@@',
       }),
       [`${DEALER}/full.sii`]: full,
-      [`${DEALER}/double.sii`]: preset(2, [part('.chassis', `${OWNED}/chassis/ch_3.sii`)]),
       [`${DEALER}/broken.sii`]: 'not a sii file',
     },
   });
 
 describe('listTrailers', () => {
+  it('adds the short trailer no dealer sells', async () => {
+    const vfs = await fakeGame({
+      'base.scs': {
+        [`${OWNED}/data.sii`]: sii('accessory_trailer_data', 'vehicle.acme.box', {
+          fallback: ['r_tire|t.sii', 'paint_job|color.sii'],
+        }),
+        [`${OWNED}/chassis/ch_1.sii`]: sii('accessory_chassis_data', 'ch_1.acme', {
+          name: '@@1 axle@@',
+        }),
+        [`${OWNED}/body/curtain_78.sii`]: sii('accessory_trailer_body_data', 'short.acme', {
+          name: '@@Curtain@@',
+          defaults: [`/${OWNED}/accessory/f_body/wall.sii`],
+        }),
+        [`${OWNED}/body/curtain_136.sii`]: sii('accessory_trailer_body_data', 'long.acme', {}),
+        [`${DEALER}/full.sii`]: preset(1, [part('.chassis', `${OWNED}/chassis/ch_1.sii`)]),
+      },
+    });
+    const short = (await listTrailers(vfs, locale)).filter((t) => t.body);
+    expect(short).toHaveLength(1);
+    expect(short[0]).toMatchObject({
+      id: 'acme/acme.box_curtain_78',
+      name: 'Curtain · 1 axle',
+      accessories: [{ file: `${OWNED}/accessory/f_body/wall.sii`, slot: 'f_body' }],
+      wheels: [{ file: 'def/vehicle/trailer_wheel/r_tire/t.sii', side: 'r', offset: 0 }],
+    });
+  });
+
+  it('reads a train, each trailer with its own parts', async () => {
+    const lead = unit('trailer', '.a', 'accessories[0]: .c1\nslave_trailer: .b');
+    const rear = unit('trailer', '.b', 'accessories[0]: .c2\nslave_trailer: null');
+    const chassis = `${OWNED}/chassis/ch_3.sii`;
+    const double = `SiiNunit\n{\n${lead}${rear}${part('.c1', chassis)}${part('.c2', chassis)}}\n`;
+    const vfs = await fakeGame({
+      'base.scs': {
+        [chassis]: sii('accessory_chassis_data', 'ch_3.acme', { name: '@@3 axles@@' }),
+        [`${DEALER}/double.sii`]: double,
+      },
+    });
+    const [train] = await listTrailers(vfs, locale);
+    expect(train.name).toBe('3 axles · doble');
+    expect(train.slaves).toEqual([{ chassis, body: null, accessories: [], wheels: [] }]);
+  });
+
   it('reads a factory trailer with its parts, wheels and names', async () => {
     const trailers = await listTrailers(await game(), locale);
     expect(trailers).toEqual([
