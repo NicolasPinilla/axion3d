@@ -61,6 +61,18 @@ describe('classifyMaterial', () => {
     expect(c('eut2.dif.over.rfx').skip).toBe(true);
   });
 
+  it('draws reflective tape and lettering laid over a surface, and the lamp textures', () => {
+    for (const effect of ['eut2.retroreflective.decal.over.rfx', 'eut2.dif.spec.over.rfx'])
+      expect(c(effect, ['/v/x/decals.tobj'])).toMatchObject({
+        skip: false,
+        overlay: true,
+        cutout: true,
+        tinted: true,
+        map: '/v/x/decals.tobj',
+      });
+    expect(c('eut2.lamp.add.env.rfx', ['/v/x/lights.tobj']).map).toBe('/v/x/lights.tobj');
+  });
+
   it('approximates colors for non-paintable materials', () => {
     expect(c('eut2.glass.rfx')).toMatchObject({ color: '#8fb4c8', opacity: 0.35 });
     expect(c('eut2.dif.rfx', ['/m/rubber_black.tobj']).color).toBe('#1a1a1c');

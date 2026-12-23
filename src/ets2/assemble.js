@@ -1,6 +1,6 @@
 import { loadSii } from '../sii/sii.js';
 import { mergeGeneral } from './general.js';
-import { classifyMaterial, parseMat, parsePmdMaterials } from './materials.js';
+import { classifyMaterial, parseMat, parsePmdMaterials, parsePmdVariants } from './materials.js';
 import {
   locatorsFor,
   parsePmg,
@@ -29,6 +29,7 @@ export const DEFAULT_SLOT_SIZE = 4096;
  * @property {number} opacity
  * @property {string | null} map game texture (.tobj) drawn on a non-paintable piece
  * @property {Float32Array | null} mapUv texture coordinates for `map`
+ * @property {boolean} [overlay] laid flat on another surface
  * @property {boolean} cutout the texture's alpha cuts the shape out
  * @property {boolean} glow light-emitting surface
  * @property {boolean} metal bare metal
@@ -137,7 +138,8 @@ export async function assembleTruck(
     const pmdBytes = await vfs.read(pmdPath);
     if (!pmgBytes || !pmdBytes) throw new Error(`Falta el modelo ${pmdPath}`);
     const pmg = parsePmg(pmgBytes);
-    return { pmg, materials: parsePmdMaterials(pmdBytes) };
+    const variants = parsePmdVariants(pmdBytes);
+    return { pmg, materials: parsePmdMaterials(pmdBytes), variants };
   }
 
   /** @type {ModelPiece[]} */
@@ -185,6 +187,8 @@ export async function assembleTruck(
         map: paintUv ? null : look.map,
         mapUv: !paintUv && look.map ? (geo.uvSets[0] ?? null) : null,
         cutout: look.cutout,
+        overlay: look.overlay,
+        colors: look.tinted ? geo.colors : null,
         glow: look.glow,
         metal: look.metal,
         tint: paintUv ? null : look.tint,
@@ -355,7 +359,7 @@ export async function assembleScene(vfs, pmdPath) {
       known.set(matPath, text === null ? null : parseMat(text));
     }
     const look = classifyMaterial(matPath ? (known.get(matPath) ?? null) : null);
-    if (look.skip) continue;
+    if (look.skip || look.overlay) continue;
     const geo = pieceGeometry(pmg, piece);
     const positions = geo.positions;
     const normals = geo.normals ?? new Float32Array(positions.length);
