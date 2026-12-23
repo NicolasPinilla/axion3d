@@ -1,7 +1,8 @@
 import { loadSii } from '../sii/sii.js';
 
 // The game's trailer dealer sells trailers ready built: chassis, body, accessories and wheels that
-// are known to go together. Those are what the viewer offers, so no invalid combination can be made.
+// are known to go together. Those are what the viewer offers, plus the short one-axle version of
+// the trailers that have one, which no dealer sells: nothing else is put together by hand.
 const DEALER_ROOT = 'def/vehicle/trailer_dealer';
 const OWNED_ROOT = 'def/vehicle/trailer_owned';
 
@@ -25,7 +26,7 @@ const OWNED_ROOT = 'def/vehicle/trailer_owned';
  */
 
 /**
- * Every trailer of every dealer, single or in a train, by brand and name.
+ * Every trailer of every dealer, single or in a train, and the short ones, by brand and name.
  * Unreadable files are left out.
  * @param {import('../vfs/vfs.js').Vfs} vfs
  * @param {import('./locale.js').Locale} locale
@@ -58,6 +59,17 @@ export async function listTrailers(vfs, locale) {
       if (trailer) found.push({ brand, id: `${brand}/${f.replace(/\.sii$/, '')}`, trailer });
     }
   }
+  const sold = new Map(found.map((t) => [t.trailer.owner, t.brand]));
+  for (const [owner, brand] of sold) {
+    for (const trailer of await shortTrailers(vfs, owner, unitOf)) {
+      const body = trailer.body
+        ?.split('/')
+        .at(-1)
+        ?.replace(/\.sii$/, '');
+      found.push({ brand, id: `${brand}/${owner}_${body}`, trailer });
+    }
+  }
+
   /** @type {Trailer[]} */
   const out = [];
   for (const { brand, id, trailer } of found) {
@@ -142,6 +154,44 @@ function readUnit(units) {
         typeof props.slot_name === 'string' && props.slot_name !== '0' ? props.slot_name : '';
       out.accessories.push({ file: path, slot: named || slot });
     }
+  }
+  return out;
+}
+
+/**
+ * The game defines a one-axle trailer with a short body that no dealer sells. It is put together
+ * from what the game itself says goes on it: the one-axle chassis, each short body, the parts they
+ * come with and the wheels every trailer of the kind starts with.
+ * @param {import('../vfs/vfs.js').Vfs} vfs
+ * @param {string} owner folder under def/vehicle/trailer_owned
+ * @param {(file: string) => Promise<{ props: import('../sii/sii.js').SiiUnit['props'] }>} unitOf
+ */
+async function shortTrailers(vfs, owner, unitOf) {
+  const root = `${OWNED_ROOT}/${owner}`;
+  const chassis = `${root}/chassis/ch_1.sii`;
+  if (!(await vfs.list(`${root}/chassis`))?.files.includes('ch_1.sii')) return [];
+  /** @param {unknown} list */
+  const paths = (list) => [list ?? []].flat().map((p) => String(p).replace(/^\/+/, ''));
+  const data = await unitOf(`${root}/data.sii`);
+  const wheels = paths(data.props.fallback).map((entry) => {
+    const [slot, file] = entry.split('|');
+    return /^[fr]_/.test(slot) ? `def/vehicle/trailer_wheel/${slot}/${file}` : '';
+  });
+
+  const out = [];
+  // "bd" bodies are the front half of a double: they are not for a trailer on its own
+  for (const file of (await vfs.list(`${root}/body`))?.files ?? []) {
+    if (!file.endsWith('_78.sii')) continue;
+    const body = `${root}/body/${file}`;
+    const parts = [
+      ...paths((await unitOf(chassis)).props.defaults),
+      ...paths((await unitOf(body)).props.defaults),
+      ...wheels,
+    ];
+    const units = [chassis, body, ...parts]
+      .filter(Boolean)
+      .map((path) => ({ type: '', name: '', props: { data_path: path } }));
+    out.push(readUnit(units));
   }
   return out;
 }
